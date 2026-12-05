@@ -1,16 +1,28 @@
 import sys
 import os
+import shutil
+import uuid
+from pathlib import Path
 
+# 1. СНАЧАЛА добавляем путь к корню проекта
 sys.path.append(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
-from src.db.database import Database
-from PySide6.QtWidgets import (QApplication, QMainWindow, QWidget, 
-                               QVBoxLayout, QHBoxLayout, QLabel, QScrollArea, 
-                               QPushButton, QMessageBox, QLineEdit, QComboBox,
-                               QDialog, QTableWidget, QTableWidgetItem, QHeaderView,
-                               QStackedWidget, QSpinBox)
-from PySide6.QtGui import QIcon, QPixmap
-from PySide6.QtCore import Qt
+# Добавляем папку src/db в пути поиска модулей
+sys.path.append(os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))) + "/src/db")
+# Добавляем папку src/db в пути поиска модулей
+project_root = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+sys.path.append(os.path.join(project_root, "src", "db"))
+# 2. делаем импорты, которым нужен этот путь
+from database import Database
 from login_window import LoginWindow
+
+from PySide6.QtWidgets import (
+    QApplication, QMainWindow, QWidget, QVBoxLayout, QHBoxLayout, QLabel,
+    QScrollArea, QPushButton, QMessageBox, QLineEdit, QComboBox, QDialog,
+    QTableWidget, QTableWidgetItem, QHeaderView, QStackedWidget, QSpinBox,
+    QFileDialog
+)
+from PySide6.QtGui import QIcon, QPixmap
+from PySide6.QtCore import Qt, QStandardPaths
 
 DISCOUNT_RATE = 0.75
 
@@ -26,12 +38,37 @@ def get_resource_path(filename):
             return path
     return possible_paths[0]
 
-# --- КЛАСС КАРТОЧКИ ТОВАРА (QDialog) ---
+def calculate_price_interior(item_id, base_price):
+    try:
+        temp_db = Database()
+        conn = temp_db.get_connection()
+        if conn is None:
+            return base_price
+        with conn.cursor() as cursor:
+            query = """
+                SELECT COUNT(*) 
+                FROM order_items oi
+                JOIN orders o ON oi.order_id = o.order_id
+                WHERE oi.product_id = %s 
+                AND o.order_date >= date_trunc('month', CURRENT_DATE - INTERVAL '1 month')
+                AND o.order_date < date_trunc('month', CURRENT_DATE)
+            """
+            cursor.execute(query, (item_id,))
+            orders_count = cursor.fetchone()[0]
+        temp_db.release_connection(conn)
+        return round(base_price * DISCOUNT_RATE, 2) if orders_count == 0 else base_price
+    except Exception as e:
+        print(f"Ошибка БД (расчет скидки): {e}")
+        return base_price
+
+
+
+# КЛАСС КАРТОЧКИ ТОВАРА 
+
 class ProductCard(QDialog):
     def __init__(self, product_data, parent=None):
         super().__init__(parent)
         self.product_data = product_data
-        # Распаковка данных прямо из каталога (чтобы не зависеть от запросов БД)
         self.p_id = product_data[0]
         self.name = product_data[1]
         self.category = product_data[2]
@@ -39,11 +76,14 @@ class ProductCard(QDialog):
         self.price = product_data[4]
         self.quantity = product_data[5]
         
+        # ВАЖНО: Проверяем, возвращает ли твой запрос get_products 7-й элемент (image_path)
+        self.image_path = product_data[6] if len(product_data) > 6 else None
+        
         self.db = parent.db if parent is not None else Database()
         self.setWindowTitle("Карточка товара")
-        self.resize(380, 650) # Сделал окно достаточно высоким
+        self.resize(380, 700) 
         
-        # --- СТИЛИ ---
+        # СТИЛЬ: Убрали серый цвет для кнопки загрузки 
         self.setStyleSheet("""
             QDialog { background-color: #FFFFFF; }
             QLabel { color: #000000; font-family: Calibri; font-size: 13px; }
@@ -58,65 +98,64 @@ class ProductCard(QDialog):
                 font-size: 14px; font-weight: bold;
             }
             QPushButton:hover { background-color: #5c9694; }
+            /* Серый стиль оставили только для кнопки "Закрыть" */
             QPushButton#btnClose {
                 background-color: #E0E0E0; color: #333333;
             }
-            QPushButton#btnClose:hover { background-color: #CCCCCC; }
+            QPushButton#btnClose:hover { 
+                background-color: #CCCCCC; 
+            }
         """)
-        
         self.setup_ui()
 
     def setup_ui(self):
-        self.layout = QVBoxLayout(self)
-        self.layout.setSpacing(10)
+        layout = QVBoxLayout(self)
+        layout.setSpacing(10)
         
         # 1. Изображение
         self.image_label = QLabel()
         self.image_label.setAlignment(Qt.AlignCenter)
-        img_name = f"IMG_13_{self.p_id:03d}.png"
-        img_path = get_resource_path(img_name)
-        fallback_path = get_resource_path("picture.png")
+        self._load_current_image()
+        layout.addWidget(self.image_label)
         
-        if os.path.exists(img_path):
-            pixmap = QPixmap(img_path)
-        else:
-            pixmap = QPixmap(fallback_path)
-            
-        self.image_label.setPixmap(pixmap.scaled(180, 180, Qt.KeepAspectRatio, Qt.SmoothTransformation))
-        self.layout.addWidget(self.image_label)
-        
+        # --- РТ 18: Кнопка загрузки ---
+        self.upload_btn = QPushButton("Загрузить изображение")
+        self.upload_btn.setObjectName("btnUpload")
+        self.upload_btn.clicked.connect(self.load_image)
+        layout.addWidget(self.upload_btn)
+
         # 2. Наименование
         self.name_label = QLabel(f"<b>{self.name}</b>")
         self.name_label.setStyleSheet("color: #0B2C6F; font-size: 18px; font-weight: bold;")
         self.name_label.setAlignment(Qt.AlignCenter)
         self.name_label.setWordWrap(True)
-        self.layout.addWidget(self.name_label)
+        layout.addWidget(self.name_label)
         
         # 3. Цена и Остаток
         new_price = calculate_price_interior(self.p_id, float(self.price))
         self.price_label = QLabel(f"Цена: {new_price:.2f} ₽ (Остаток: {int(self.quantity)})")
         self.price_label.setStyleSheet("color: #005A2F; font-size: 15px; font-weight: bold;")
         self.price_label.setAlignment(Qt.AlignCenter)
-        self.layout.addWidget(self.price_label)
+        layout.addWidget(self.price_label)
         
         # 4. Описание
         self.description_label = QLabel(f"{self.manufacturer}. Категория: {self.category}. Доступно для покупки: {int(self.quantity)} шт.")
         self.description_label.setWordWrap(True)
         self.description_label.setAlignment(Qt.AlignCenter)
-        self.layout.addWidget(self.description_label)
+        layout.addWidget(self.description_label)
         
         # 5. Выбор варианта
-        self.layout.addWidget(QLabel("<b>Выберите вариант:</b>"))
+        layout.addWidget(QLabel("<b>Выберите вариант:</b>"))
         self.size_combo = QComboBox()
         self.size_combo.addItems(["Выпуск 1", "Выпуск 2", "Выпуск 3"])
-        self.layout.addWidget(self.size_combo)
+        layout.addWidget(self.size_combo)
         
         # 6. Выбор количества
-        self.layout.addWidget(QLabel("<b>Количество:</b>"))
+        layout.addWidget(QLabel("<b>Количество:</b>"))
         self.quantity_spin = QSpinBox()
         self.quantity_spin.setMinimum(1)
-        self.quantity_spin.setMaximum(int(self.quantity))
-        self.layout.addWidget(self.quantity_spin)
+        self.quantity_spin.setMaximum(int(self.quantity) if self.quantity > 0 else 1)
+        layout.addWidget(self.quantity_spin)
         
         # 7. Кнопки (в ряд)
         buttons_layout = QHBoxLayout()
@@ -129,12 +168,81 @@ class ProductCard(QDialog):
         self.close_button.clicked.connect(self.accept)
         buttons_layout.addWidget(self.close_button)
         
-        self.layout.addLayout(buttons_layout)
+        layout.addLayout(buttons_layout)
 
-        # Блокировка кнопки, если нет в наличии
         if self.quantity == 0:
             self.add_button.setEnabled(False)
             self.add_button.setText("Нет в наличии")
+
+    def _load_current_image(self):
+        pixmap = None
+        # Сначала берем из БД
+        if self.image_path and os.path.exists(self.image_path):
+            pixmap = QPixmap(self.image_path)
+            
+        # Если нет, берем стандартную
+        if pixmap is None or pixmap.isNull():
+            img_name = f"IMG_13_{self.p_id:03d}.png"
+            fallback_path = get_resource_path("picture.png")
+            img_path = get_resource_path(img_name)
+            
+            if os.path.exists(img_path):
+                pixmap = QPixmap(img_path)
+            else:
+                pixmap = QPixmap(fallback_path)
+
+        self.image_label.setPixmap(pixmap.scaled(180, 180, Qt.KeepAspectRatio, Qt.SmoothTransformation))
+
+    # РТ 18: Логика замены изображения 
+    def load_image(self):
+        file_path, _ = QFileDialog.getOpenFileName(
+            self, "Выберите изображение", "", "Images (*.png *.jpg *.jpeg)"
+        )
+        if not file_path:
+            return
+
+        if QPixmap(file_path).isNull():
+            QMessageBox.warning(self, "Ошибка", "Файл не является изображением")
+            return
+
+        base_dir = QStandardPaths.writableLocation(QStandardPaths.AppLocalDataLocation)
+        target_dir = Path(base_dir) / "images"
+        target_dir.mkdir(parents=True, exist_ok=True)
+        
+        new_filename = uuid.uuid4().hex + Path(file_path).suffix
+        target_path = target_dir / new_filename
+
+        conn = self.db.get_connection()
+        if not conn:
+            QMessageBox.critical(self, "Ошибка", "Нет подключения к БД")
+            return
+
+        try:
+            # 1. Копируем
+            shutil.copy2(file_path, target_path)
+            
+            # 2. Обновляем БД
+            with conn.cursor() as cursor:
+                cursor.execute(
+                    "UPDATE products SET image_path = %s WHERE product_id = %s",
+                    (str(target_path), self.p_id)
+                )
+                if cursor.rowcount != 1:
+                    raise ValueError("Товар не найден в БД")
+            conn.commit()
+            
+            # 3. Обновляем интерфейс
+            self.image_path = str(target_path)
+            self._load_current_image()
+            QMessageBox.information(self, "Успех", "Изображение успешно обновлено!")
+            
+        except Exception as e:
+            conn.rollback()
+            if target_path.exists():
+                target_path.unlink() # Удаляем битую копию
+            QMessageBox.critical(self, "Ошибка сохранения", str(e))
+        finally:
+            self.db.release_connection(conn)
 
     def add_selected_to_cart(self):
         variant = self.size_combo.currentText()
@@ -144,32 +252,10 @@ class ProductCard(QDialog):
             f"Выбрано: {variant}, {qty} шт.\nКорзина будет подключена в РТ 19."
         )
 
-# -------------------------------------------------------------------------
 
-def calculate_price_interior(item_id, base_price):
-    try:
-        temp_db = Database()
-        conn = temp_db.get_connection()
-        if conn is None:
-            return base_price
-        cursor = conn.cursor()
-        query = """
-            SELECT COUNT(*) 
-            FROM order_items oi
-            JOIN orders o ON oi.order_id = o.order_id
-            WHERE oi.product_id = %s 
-            AND o.order_date >= date_trunc('month', CURRENT_DATE - INTERVAL '1 month')
-            AND o.order_date < date_trunc('month', CURRENT_DATE)
-        """
-        cursor.execute(query, (item_id,))
-        orders_count = cursor.fetchone()[0]
-        cursor.close()
-        temp_db.release_connection(conn)
-        return round(base_price * DISCOUNT_RATE, 2) if orders_count == 0 else base_price
-    except Exception as e:
-        print(f"Ошибка БД (расчет скидки): {e}")
-        return base_price
-
+# ==========================================
+# КАТАЛОГ И ГЛАВНОЕ ОКНО
+# ==========================================
 class ClickableCard(QWidget):
     def __init__(self, product_data, click_callback):
         super().__init__()
@@ -183,7 +269,10 @@ class ClickableCard(QWidget):
             self.click_callback(self.product_data)
 
 def create_card(product, index, main_window):
-    (product_id, name, category, manufacturer, price, total_quantity) = product
+    # Распаковка (теперь ждем 7 элементов, 7-й - image_path)
+    product_id, name, category, manufacturer, price, total_quantity = product[:6]
+    image_path = product[6] if len(product) > 6 else None
+    
     if not manufacturer:
         manufacturer = "Без бренда"
 
@@ -196,14 +285,18 @@ def create_card(product, index, main_window):
 
     # 1. КАРТИНКА
     image_label = QLabel()
-    img_name = f"IMG_13_{product_id:03d}.png"
-    img_path = get_resource_path(img_name)
-    fallback_path = get_resource_path("picture.png")
-
-    if os.path.exists(img_path):
-        pixmap = QPixmap(img_path)
-    else:
-        pixmap = QPixmap(fallback_path)
+    pixmap = None
+    if image_path and os.path.exists(image_path):
+        pixmap = QPixmap(image_path)
+        
+    if pixmap is None or pixmap.isNull():
+        img_name = f"IMG_13_{product_id:03d}.png"
+        img_path = get_resource_path(img_name)
+        fallback_path = get_resource_path("picture.png")
+        if os.path.exists(img_path):
+            pixmap = QPixmap(img_path)
+        else:
+            pixmap = QPixmap(fallback_path)
 
     image_label.setPixmap(pixmap.scaled(90, 90, Qt.KeepAspectRatio, Qt.SmoothTransformation))
     image_label.setFixedSize(90, 90)
@@ -303,11 +396,10 @@ class MainWindow(QMainWindow):
         self.setup_ui()
         self.setup_role_interface()
 
-    # ================== НАВИГАЦИЯ И КАРТОЧКА ==================
     def open_product_card(self, product_data):
         card = ProductCard(product_data, self)
         card.exec()
-        self.load_products()
+        self.load_products() 
 
     def switch_page(self, index):
         self.stacked_widget.setCurrentIndex(index)
@@ -332,7 +424,6 @@ class MainWindow(QMainWindow):
         if current_index > 0:
             self.switch_page(current_index - 1)
 
-    # ================== UI ==================
     def setup_ui(self):
         central = QWidget()
         main_layout = QVBoxLayout(central)
@@ -522,7 +613,6 @@ class MainWindow(QMainWindow):
         layout.addWidget(self.orders_table)
         return page
 
-    # ================== ДАННЫЕ ==================
     def load_products(self):
         while self.list_layout.count():
             item = self.list_layout.takeAt(0)
@@ -624,11 +714,12 @@ class MainWindow(QMainWindow):
             self.db.close_all()
         event.accept()
 
+
 if __name__ == "__main__":
     app = QApplication(sys.argv)
+    app.setApplicationName("PP02") # Важно для QStandardPaths!
     
     db = Database()
-    from login_window import LoginWindow
     login_window = LoginWindow(db)
     login_window.show()
     sys.exit(app.exec())

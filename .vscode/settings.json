@@ -1,5 +1,6 @@
 {
-    "MD009": false,
-    "MD047": false,
-    "python-envs.defaultEnvManager": "ms-python.python:system"
+    "python.analysis.extraPaths": [
+        "${workspaceFolder}/src",
+        "${workspaceFolder}/src/db"
+    ]
 }

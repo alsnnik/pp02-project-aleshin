@@ -3,7 +3,8 @@ import os
 import shutil
 import uuid
 from pathlib import Path
-from datetime import date  # ДОБАВЛЕНО ДЛЯ ДАТЫ ЗАКАЗА
+from datetime import date
+import psycopg
 
 # 1. СНАЧАЛА добавляем путь к корню проекта
 sys.path.append(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
@@ -26,8 +27,6 @@ from PySide6.QtCore import Qt, QStandardPaths, QPoint
 
 DISCOUNT_RATE = 0.75
 
-
-# КЛАСС ДЛЯ РИСОВАНИЯ ИДЕАЛЬНЫХ СТРЕЛОК
 class CustomSpinBox(QSpinBox):
     def __init__(self, parent=None):
         super().__init__(parent)
@@ -58,7 +57,6 @@ class CustomSpinBox(QSpinBox):
         else:
             super().mousePressEvent(event)
 
-
 def get_resource_path(filename):
     current_dir = os.path.dirname(os.path.abspath(__file__))
     possible_paths = [
@@ -70,7 +68,6 @@ def get_resource_path(filename):
         if os.path.exists(path):
             return path
     return possible_paths[0]
-
 
 def calculate_price_interior(item_id, base_price):
     try:
@@ -95,9 +92,6 @@ def calculate_price_interior(item_id, base_price):
         print(f"Ошибка БД (расчет скидки): {e}")
         return base_price
 
-
-# КЛАСС КАРТОЧКИ ТОВАРА
-
 class ProductCard(QDialog):
     def __init__(self, product_data, parent=None):
         super().__init__(parent)
@@ -113,7 +107,7 @@ class ProductCard(QDialog):
         self.db = parent.db if parent is not None else Database()
 
         self.setWindowTitle("Карточка товара")
-        self.resize(380, 700)
+        self.resize(380, 750)
         self.setStyleSheet("""
             QDialog { background-color: #FFFFFF; }
             QLabel { color: #000000; font-family: Calibri; font-size: 13px; }
@@ -130,12 +124,15 @@ class ProductCard(QDialog):
             QPushButton:hover { background-color: #5c9694; }
             QPushButton#btnClose { background-color: #E0E0E0; color: #333333; }
             QPushButton#btnClose:hover { background-color: #CCCCCC; }
+            QPushButton#btnDelete { background-color: #ff4d4d; color: #FFFFFF; padding: 10px; font-size: 15px; }
+            QPushButton#btnDelete:hover { background-color: #cc0000; }
         """)
         self.setup_ui()
 
     def setup_ui(self):
         layout = QVBoxLayout(self)
         layout.setSpacing(10)
+        
         self.image_label = QLabel()
         self.image_label.setAlignment(Qt.AlignCenter)
         self._load_current_image()
@@ -180,11 +177,17 @@ class ProductCard(QDialog):
         self.add_button = QPushButton("Добавить в корзину")
         self.add_button.clicked.connect(self.add_selected_to_cart)
         buttons_layout.addWidget(self.add_button)
+        
         self.close_button = QPushButton("Закрыть")
         self.close_button.setObjectName("btnClose")
         self.close_button.clicked.connect(self.accept)
         buttons_layout.addWidget(self.close_button)
         layout.addLayout(buttons_layout)
+
+        self.delete_button = QPushButton("Удалить товар")
+        self.delete_button.setObjectName("btnDelete")
+        self.delete_button.clicked.connect(self.delete_product)
+        layout.addWidget(self.delete_button)
 
         if self.quantity == 0:
             self.add_button.setEnabled(False)
@@ -241,8 +244,38 @@ class ProductCard(QDialog):
         self.main_window.add_to_cart(self.name, qty, actual_price, self.p_id, selected_size_id)
         self.accept()
 
+    def delete_product(self):
+        reply = QMessageBox.question(
+            self, "Удаление", f"Вы уверены, что хотите удалить товар '{self.name}'?",
+            QMessageBox.Yes | QMessageBox.No, QMessageBox.No
+        )
+        if reply != QMessageBox.Yes:
+            return
 
-# КАТАЛОГ И ГЛАВНОЕ ОКНО
+        conn = self.db.get_connection()
+        if not conn:
+            QMessageBox.critical(self, "Ошибка", "Нет подключения к БД")
+            return
+
+        try:
+            with conn.cursor() as cursor:
+                cursor.execute("DELETE FROM products WHERE product_id = %s", (self.p_id,))
+            
+            conn.commit()
+            QMessageBox.information(self, "Успех", "Товар успешно удалён из базы данных!")
+            
+            self.main_window.load_products()
+            self.accept()
+
+        except psycopg.errors.ForeignKeyViolation:
+            conn.rollback()
+            QMessageBox.critical(self, "Ошибка", "Товар нельзя удалить: он есть в заказах.")
+        except Exception as e:
+            conn.rollback()
+            QMessageBox.critical(self, "Ошибка", f"Ошибка при удалении: {e}")
+        finally:
+            self.db.release_connection(conn)
+
 
 class ClickableCard(QWidget):
     def __init__(self, product_data, click_callback):
@@ -341,7 +374,7 @@ class MainWindow(QMainWindow):
             QPushButton:hover { background-color: #5c9694; }
             QLineEdit, QComboBox { border: 1px solid #CCCCCC; border-radius: 3px; padding: 5px; background-color: #FFFFFF; color: #000000; font-size: 13px; }
             QComboBox QAbstractItemView { background-color: #FFFFFF; color: #000000; selection-background-color: #70B2AF; selection-color: #FFFFFF; }
-            QTableWidget { border: 1px solid #CCCCCC; background-color: #FFFFFF; gridline-color: #E0E0E0; }
+            QTableWidget { border: 1px solid #CCCCCC; background-color: #FFFFFF; gridline-color: #E0E0E0; color: #000000; }
             QHeaderView::section { background-color: #70B2AF; color: white; font-weight: bold; border: none; padding: 5px; }
         """)
         self.setup_ui()
@@ -496,7 +529,7 @@ class MainWindow(QMainWindow):
         layout.addWidget(title)
 
         self.cart_table = QTableWidget()
-        self.cart_table.setColumnCount(6) # 6 КОЛОНОК
+        self.cart_table.setColumnCount(6)
         self.cart_table.setHorizontalHeaderLabels(["Наименование", "Количество", "Цена", "Сумма", "ID", "SizeID"])
         self.cart_table.horizontalHeader().setSectionResizeMode(QHeaderView.Stretch)
         self.cart_table.setStyleSheet("QTableWidget { color: #000000; background-color: #FFFFFF; } QTableWidget::item { color: #000000; }")
@@ -585,7 +618,6 @@ class MainWindow(QMainWindow):
         else:
             self.total_label.setText(f"Итого: {total:.2f} ₽")
 
-    # 🔥 ПАРА 22: ОФОРМЛЕНИЕ ЗАКАЗА С ПРОВЕРКОЙ ОСТАТКОВ И UPDATE 🔥
     def confirm_order(self):
         if self.cart_table.rowCount() == 0:
             QMessageBox.warning(self, "Ошибка", "Корзина пуста")
@@ -599,7 +631,6 @@ class MainWindow(QMainWindow):
 
         try:
             with conn.cursor() as cursor:
-                # 1. ПРОВЕРКА ОСТАТКОВ (общая сумма по всем складам/строкам)
                 for row in range(self.cart_table.rowCount()):
                     product_id = int(self.cart_table.item(row, 4).text())
                     quantity = int(self.cart_table.item(row, 1).text())
@@ -609,28 +640,23 @@ class MainWindow(QMainWindow):
                         QMessageBox.critical(self, "Ошибка", f"Недостаточно товара (ID {product_id}) на складе. В наличии: {stock} шт.")
                         return
 
-                # 2. INSERT ORDERS
                 cursor.execute(
                     "INSERT INTO orders (order_date, user_id, status) VALUES (%s, %s, %s) RETURNING order_id",
                     (date.today(), current_user_id, "Новый")
                 )
                 order_id = cursor.fetchone()[0]
 
-                # 3. INSERT ORDER_ITEMS + UPDATE STOCK_ITEMS
                 for row in range(self.cart_table.rowCount()):
                     product_id = int(self.cart_table.item(row, 4).text())
                     size_id = int(self.cart_table.item(row, 5).text())
                     quantity = int(self.cart_table.item(row, 1).text())
                     price = float(self.cart_table.item(row, 2).text())
 
-                    # Сохраняем позицию
                     cursor.execute(
                         "INSERT INTO order_items (order_id, product_id, size_id, quantity, price) VALUES (%s, %s, %s, %s, %s)",
                         (order_id, product_id, size_id, quantity, price)
                     )
                     
-                    # --- Исправление ошибки CHECK (quantity >= 0) ---
-                    # Обновляем остатки: берем только ОДНУ строку (склад/партию), где хватает товара
                     cursor.execute("""
                         UPDATE stock_items 
                         SET quantity = quantity - %s 
@@ -641,26 +667,23 @@ class MainWindow(QMainWindow):
                         )
                     """, (quantity, product_id, quantity))
                     
-                    # Если с одной строки списать не удалось (товар размазан по мелким партиям)
                     if cursor.rowcount == 0:
-                        # Делаем цикл списания по частям
                         remaining = quantity
                         while remaining > 0:
                             cursor.execute("SELECT ctid, quantity FROM stock_items WHERE product_id = %s AND quantity > 0 LIMIT 1", (product_id,))
                             row_data = cursor.fetchone()
-                            if not row_data: break # Защита
+                            if not row_data: break
                             row_ctid, row_qty = row_data
                             deduct = min(remaining, row_qty)
                             cursor.execute("UPDATE stock_items SET quantity = quantity - %s WHERE ctid = %s", (deduct, row_ctid))
                             remaining -= deduct
 
-            # 4. COMMIT
             conn.commit()
             QMessageBox.information(self, "Успех", f"Заказ №{order_id} успешно оформлен! Остатки обновлены.")
             
             self.cart_table.setRowCount(0)
             self.update_total()
-            self.load_products() # Обновляем каталог
+            self.load_products()
 
         except Exception as e:
             conn.rollback()
@@ -674,12 +697,80 @@ class MainWindow(QMainWindow):
         title = QLabel("Заказы")
         title.setStyleSheet("font-size: 20px; font-weight: bold; color: #0B2C6F; margin-bottom: 10px;")
         layout.addWidget(title)
+        
         self.orders_table = QTableWidget()
         self.orders_table.setColumnCount(4)
         self.orders_table.setHorizontalHeaderLabels(["order_id", "order_date", "user_id", "status"])
         self.orders_table.horizontalHeader().setSectionResizeMode(QHeaderView.Stretch)
         layout.addWidget(self.orders_table)
+
+        # 🔥 НОВАЯ КНОПКА ДЛЯ ОЧИСТКИ ЗАКАЗОВ 🔥
+        self.clear_orders_btn = QPushButton("Очистить все заказы")
+        self.clear_orders_btn.setStyleSheet("""
+            QPushButton { background-color: #ff4d4d; color: white; font-weight: bold; border-radius: 5px; padding: 8px; margin-top: 10px; }
+            QPushButton:hover { background-color: #cc0000; }
+        """)
+        self.clear_orders_btn.clicked.connect(self.clear_all_orders)
+        layout.addWidget(self.clear_orders_btn)
+
         return page
+
+    def clear_all_orders(self):
+        reply = QMessageBox.question(
+            self, "Очистка заказов", "Вы уверены, что хотите удалить ВСЕ заказы? Это действие нельзя отменить.",
+            QMessageBox.Yes | QMessageBox.No, QMessageBox.No
+        )
+        if reply != QMessageBox.Yes:
+            return
+
+        conn = self.db.get_connection()
+        if not conn:
+            return
+
+        try:
+            with conn.cursor() as cursor:
+                cursor.execute("DELETE FROM order_items;")
+                cursor.execute("DELETE FROM orders;")
+            conn.commit()
+            QMessageBox.information(self, "Успех", "Все заказы успешно удалены!")
+            self.load_orders()
+        except Exception as e:
+            conn.rollback()
+            QMessageBox.critical(self, "Ошибка", f"Не удалось очистить заказы:\n{e}")
+        finally:
+            self.db.release_connection(conn)
+
+    def load_orders(self):
+        conn = self.db.get_connection()
+        if not conn:
+            QMessageBox.warning(self, "Ошибка", "Нет подключения к БД")
+            return
+
+        try:
+            with conn.cursor() as cursor:
+                cursor.execute("""
+                    SELECT order_id, order_date, user_id, status 
+                    FROM orders 
+                    ORDER BY order_id DESC
+                """)
+                rows = cursor.fetchall()
+
+                self.orders_table.setRowCount(len(rows))
+                for row_idx, row_data in enumerate(rows):
+                    o_id, o_date, u_id, status = row_data
+                    
+                    u_id_str = str(u_id) if u_id is not None else "Гость"
+                    status_str = str(status) if status is not None else "Новый"
+
+                    self.orders_table.setItem(row_idx, 0, QTableWidgetItem(str(o_id)))
+                    self.orders_table.setItem(row_idx, 1, QTableWidgetItem(str(o_date)))
+                    self.orders_table.setItem(row_idx, 2, QTableWidgetItem(u_id_str))
+                    self.orders_table.setItem(row_idx, 3, QTableWidgetItem(status_str))
+
+        except Exception as e:
+            QMessageBox.warning(self, "Ошибка SQL", f"Не удалось загрузить заказы:\n{e}")
+        finally:
+            self.db.release_connection(conn)
 
     def load_products(self):
         while self.list_layout.count():
@@ -704,41 +795,52 @@ class MainWindow(QMainWindow):
             self.list_layout.addWidget(error_label)
         self.list_layout.addStretch()
 
-    def load_orders(self):
-        try:
-            orders = self.db.get_orders()
-        except Exception as e:
-            QMessageBox.warning(self, "Ошибка", f"Не удалось загрузить заказы:\n{e}")
-            return
-        self.orders_table.setRowCount(len(orders))
-        for row, order in enumerate(orders):
-            o_id, o_date, u_id, status = order[:4] 
-            self.orders_table.setItem(row, 0, QTableWidgetItem(str(o_id)))
-            self.orders_table.setItem(row, 1, QTableWidgetItem(str(o_date)))
-            self.orders_table.setItem(row, 2, QTableWidgetItem(str(u_id)))
-            self.orders_table.setItem(row, 3, QTableWidgetItem(str(status)))
-
     def buy_product(self):
         self.confirm_order()
 
     def show_admin_panel(self):
-        users = self.db.get_users()
+        conn = self.db.get_connection()
+        if not conn:
+            QMessageBox.warning(self, "Ошибка", "Нет подключения к БД")
+            return
+
+        try:
+            with conn.cursor() as cursor:
+                cursor.execute("""
+                    SELECT user_id, last_name, first_name, login, role_id 
+                    FROM users 
+                    ORDER BY user_id ASC
+                """)
+                users = cursor.fetchall()
+        except Exception as e:
+            conn.rollback()
+            QMessageBox.warning(self, "Ошибка SQL", f"Ошибка загрузки пользователей: {e}")
+            return
+        finally:
+            self.db.release_connection(conn)
+
         dialog = QDialog(self)
         dialog.setWindowTitle("Админ-панель: Пользователи")
-        dialog.resize(500, 400)
+        dialog.resize(600, 400)
         layout = QVBoxLayout(dialog)
         table = QTableWidget()
         table.setColumnCount(5)
         table.setHorizontalHeaderLabels(["ID", "Фамилия", "Имя", "Логин", "Роль"])
         table.horizontalHeader().setSectionResizeMode(QHeaderView.Stretch)
         table.setRowCount(len(users))
+        
+        role_names = {1: "Администратор", 2: "Менеджер", 3: "Клиент"}
+
         for row, user in enumerate(users):
-            u_id, last_name, first_name, login, role = user
-            table.setItem(row, 0, QTableWidgetItem(str(u_id)))
-            table.setItem(row, 1, QTableWidgetItem(str(last_name)))
-            table.setItem(row, 2, QTableWidgetItem(str(first_name)))
-            table.setItem(row, 3, QTableWidgetItem(str(login)))
-            table.setItem(row, 4, QTableWidgetItem(str(role)))
+            u_id, last_name, first_name, login, role_id = user
+            role_str = role_names.get(role_id, str(role_id) if role_id else "")
+            
+            table.setItem(row, 0, QTableWidgetItem(str(u_id) if u_id else ""))
+            table.setItem(row, 1, QTableWidgetItem(str(last_name) if last_name else ""))
+            table.setItem(row, 2, QTableWidgetItem(str(first_name) if first_name else ""))
+            table.setItem(row, 3, QTableWidgetItem(str(login) if login else ""))
+            table.setItem(row, 4, QTableWidgetItem(role_str))
+            
         layout.addWidget(table)
         dialog.exec()
 

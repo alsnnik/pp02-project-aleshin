@@ -3,6 +3,7 @@ import os
 import shutil
 import uuid
 from pathlib import Path
+from datetime import date  # ДОБАВЛЕНО ДЛЯ ДАТЫ ЗАКАЗА
 
 # 1. СНАЧАЛА добавляем путь к корню проекта
 sys.path.append(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
@@ -26,14 +27,13 @@ from PySide6.QtCore import Qt, QStandardPaths, QPoint
 DISCOUNT_RATE = 0.75
 
 
-# 🎨 КЛАСС ДЛЯ РИСОВАНИЯ ИДЕАЛЬНЫХ СТРЕЛОК (БЕЗ CSS-КОСТЫЛЕЙ)
+# КЛАСС ДЛЯ РИСОВАНИЯ ИДЕАЛЬНЫХ СТРЕЛОК (БЕЗ CSS-КОСТЫЛЕЙ)
 class CustomSpinBox(QSpinBox):
     def __init__(self, parent=None):
         super().__init__(parent)
         self.setButtonSymbols(QSpinBox.NoButtons)  # Отключаем стандартные уродливые кнопки
         
     def paintEvent(self, event):
-        # Сначала рисуем стандартный спинбокс
         super().paintEvent(event)
         
         painter = QPainter(self)
@@ -42,19 +42,15 @@ class CustomSpinBox(QSpinBox):
         w = self.width()
         h = self.height()
         
-        # Рисуем разделительную линию слева от зоны стрелок
         painter.setPen(QColor("#E0E0E0"))
         painter.drawLine(w - 24, 4, w - 24, h - 4)
         
-        # Цвет стрелок
         painter.setPen(Qt.NoPen)
         painter.setBrush(QColor("#666666"))
         
-        # Верхняя стрелка (Вверх)
         up_poly = QPolygon([QPoint(w - 17, 12), QPoint(w - 11, 12), QPoint(w - 14, 8)])
         painter.drawPolygon(up_poly)
         
-        # Нижняя стрелка (Вниз)
         down_poly = QPolygon([QPoint(w - 17, h - 12), QPoint(w - 11, h - 12), QPoint(w - 14, h - 8)])
         painter.drawPolygon(down_poly)
         
@@ -66,7 +62,6 @@ class CustomSpinBox(QSpinBox):
         y = event.position().y()
         h = self.height()
         
-        # Если кликнули по правой зоне (где стрелки)
         if x > w - 24:
             if y < h / 2:
                 self.stepUp()
@@ -162,33 +157,28 @@ class ProductCard(QDialog):
         layout = QVBoxLayout(self)
         layout.setSpacing(10)
 
-        # 1. Изображение
         self.image_label = QLabel()
         self.image_label.setAlignment(Qt.AlignCenter)
         self._load_current_image()
         layout.addWidget(self.image_label)
 
-        # Кнопка загрузки
         self.upload_btn = QPushButton("Загрузить изображение")
         self.upload_btn.setObjectName("btnUpload")
         self.upload_btn.clicked.connect(self.load_image)
         layout.addWidget(self.upload_btn)
 
-        # 2. Наименование
         self.name_label = QLabel(f"<b>{self.name}</b>")
         self.name_label.setStyleSheet("color: #0B2C6F; font-size: 18px; font-weight: bold;")
         self.name_label.setAlignment(Qt.AlignCenter)
         self.name_label.setWordWrap(True)
         layout.addWidget(self.name_label)
 
-        # 3. Цена и Остаток
         new_price = calculate_price_interior(self.p_id, float(self.price))
         self.price_label = QLabel(f"Цена: {new_price:.2f} ₽ (Остаток: {int(self.quantity)})")
         self.price_label.setStyleSheet("color: #005A2F; font-size: 15px; font-weight: bold;")
         self.price_label.setAlignment(Qt.AlignCenter)
         layout.addWidget(self.price_label)
 
-        # 4. Описание
         self.description_label = QLabel(
             f"{self.manufacturer}. Категория: {self.category}. Доступно для покупки: {int(self.quantity)} шт."
         )
@@ -196,20 +186,17 @@ class ProductCard(QDialog):
         self.description_label.setAlignment(Qt.AlignCenter)
         layout.addWidget(self.description_label)
 
-        # 5. Выбор варианта
         layout.addWidget(QLabel("<b>Выберите вариант:</b>"))
         self.size_combo = QComboBox()
         self.size_combo.addItems(["Выпуск 1", "Выпуск 2", "Выпуск 3"])
         layout.addWidget(self.size_combo)
 
-        # 6. Выбор количества
         layout.addWidget(QLabel("<b>Количество:</b>"))
-        self.quantity_spin = CustomSpinBox() # Используем наш кастомный спинбокс
+        self.quantity_spin = CustomSpinBox()
         self.quantity_spin.setMinimum(1)
         self.quantity_spin.setMaximum(int(self.quantity) if self.quantity > 0 else 1)
         layout.addWidget(self.quantity_spin)
 
-        # 7. Кнопки (в ряд)
         buttons_layout = QHBoxLayout()
         self.add_button = QPushButton("Добавить в корзину")
         self.add_button.clicked.connect(self.add_selected_to_cart)
@@ -268,7 +255,6 @@ class ProductCard(QDialog):
 
         try:
             shutil.copy2(file_path, target_path)
-
             with conn.cursor() as cursor:
                 cursor.execute(
                     "UPDATE products SET image_path = %s WHERE product_id = %s",
@@ -293,7 +279,6 @@ class ProductCard(QDialog):
     def add_selected_to_cart(self):
         qty = self.quantity_spin.value()
         actual_price = calculate_price_interior(self.p_id, float(self.price))
-
         self.main_window.add_to_cart(self.name, qty, actual_price, self.p_id)
         self.accept()
 
@@ -657,7 +642,6 @@ class MainWindow(QMainWindow):
         title.setStyleSheet("font-size: 20px; font-weight: bold; color: #0B2C6F; margin-bottom: 10px;")
         layout.addWidget(title)
 
-        # --- Таблица корзины ---
         self.cart_table = QTableWidget()
         self.cart_table.setColumnCount(5)
         self.cart_table.setHorizontalHeaderLabels(
@@ -677,21 +661,15 @@ class MainWindow(QMainWindow):
 
         layout.addWidget(self.cart_table)
 
-        # --- Итоговая сумма ---
-        self.total_label = QLabel("Итого: 0 ₽")
-        self.total_label.setStyleSheet(
-            "font-size: 18px; font-weight: bold; color: #005A2F; margin-top: 10px;"
-        )
-        layout.addWidget(self.total_label)
+        # --- Нижняя панель (в одну строку) ---
+        bottom_layout = QHBoxLayout()
 
-        # --- Изменение количества (Задание 2) ---
-        change_layout = QHBoxLayout()
-
-        change_label = QLabel("Новое количество:")
+        # Изменение количества
+        change_label = QLabel("Новое кол-во:")
         change_label.setStyleSheet("font-weight: bold; color: #000000;")
-        change_layout.addWidget(change_label)
+        bottom_layout.addWidget(change_label)
 
-        self.change_quantity_spin = CustomSpinBox() # Наш кастомный спинбокс
+        self.change_quantity_spin = CustomSpinBox()
         self.change_quantity_spin.setMinimum(1)
         self.change_quantity_spin.setMaximum(999)
         self.change_quantity_spin.setStyleSheet("""
@@ -699,7 +677,7 @@ class MainWindow(QMainWindow):
                 border: 1px solid #CCCCCC;
                 border-radius: 5px;
                 padding: 4px 8px;
-                padding-right: 28px; /* 🔥 Отступ справа под стрелки, чтобы текст не наезжал */
+                padding-right: 28px;
                 background-color: #FFFFFF;
                 color: #000000;
                 font-size: 14px;
@@ -709,8 +687,7 @@ class MainWindow(QMainWindow):
                 border: 1px solid #70B2AF;
             }
         """)
-        
-        change_layout.addWidget(self.change_quantity_spin)
+        bottom_layout.addWidget(self.change_quantity_spin)
 
         self.change_quantity_button = QPushButton("Изменить")
         self.change_quantity_button.setStyleSheet("""
@@ -718,21 +695,36 @@ class MainWindow(QMainWindow):
             QPushButton:hover { background-color: #5c9694; }
         """)
         self.change_quantity_button.clicked.connect(self.change_quantity)
-        change_layout.addWidget(self.change_quantity_button)
+        bottom_layout.addWidget(self.change_quantity_button)
 
-        change_layout.addStretch()
-        layout.addLayout(change_layout)
-
-        # --- Кнопка удаления ---
-        self.remove_btn = QPushButton("Удалить выбранный товар")
+        self.remove_btn = QPushButton("Удалить")
         self.remove_btn.setStyleSheet("""
-            QPushButton { background-color: #ff4d4d; color: white; font-weight: bold; border-radius: 5px; padding: 8px; }
-            QPushButton:hover { background-color: #cc0000; }
+            QPushButton { background-color: #70B2AF; color: white; font-weight: bold; border-radius: 5px; padding: 8px; }
+            QPushButton:hover { background-color: #5c9694; }
         """)
         self.remove_btn.clicked.connect(self.remove_from_cart)
-        layout.addWidget(self.remove_btn)
+        bottom_layout.addWidget(self.remove_btn)
 
-        # --- Скрываем колонку ID (product_id) ---
+        bottom_layout.addStretch() # Отталкиваем итог вправо
+
+        # Итоговая сумма
+        self.total_label = QLabel("Итого: 0 ₽")
+        self.total_label.setStyleSheet(
+            "font-size: 18px; font-weight: bold; color: #0B2C6F; margin-right: 15px;"
+        )
+        bottom_layout.addWidget(self.total_label)
+
+        # Кнопка подтверждения
+        self.confirm_btn = QPushButton("Подтвердить заказ")
+        self.confirm_btn.setStyleSheet("""
+            QPushButton { background-color: #70B2AF; color: white; font-weight: bold; border-radius: 5px; padding: 8px 15px; }
+            QPushButton:hover { background-color: #5c9694; }
+        """)
+        self.confirm_btn.clicked.connect(self.confirm_order)
+        bottom_layout.addWidget(self.confirm_btn)
+
+        layout.addLayout(bottom_layout)
+
         self.cart_table.setColumnHidden(4, True)
 
         layout.addStretch()
@@ -752,7 +744,6 @@ class MainWindow(QMainWindow):
         QMessageBox.information(self, "Успех", f"Товар '{name}' добавлен в корзину!")
 
     def change_quantity(self):
-        """Задание 2: изменение количества выбранного товара."""
         row = self.cart_table.currentRow()
         if row < 0:
             QMessageBox.warning(self, "Ошибка", "Выберите строку для изменения")
@@ -790,6 +781,58 @@ class MainWindow(QMainWindow):
             self.total_label.setText("Итого: 0 ₽")
         else:
             self.total_label.setText(f"Итого: {total:.2f} ₽")
+
+    # НОВЫЙ МЕТОД ИЗ ПАРЫ 21: ОФОРМЛЕНИЕ ЗАКАЗА (INSERT) 
+    def confirm_order(self):
+        # 1. Проверка, что корзина не пуста
+        if self.cart_table.rowCount() == 0:
+            QMessageBox.warning(self, "Ошибка", "Корзина пуста")
+            return
+
+        # Если пользователь - Гость (не авторизован), user_id будет None. 
+        current_user_id = self.user_id
+
+        conn = self.db.get_connection()
+        if not conn:
+            QMessageBox.critical(self, "Ошибка", "Нет подключения к БД")
+            return
+
+        try:
+            with conn.cursor() as cursor:
+                # 2. Сохраняем сам заказ в orders
+                cursor.execute(
+                    "INSERT INTO orders (order_date, user_id, status) VALUES (%s, %s, %s) RETURNING order_id",
+                    (date.today(), current_user_id, "Новый")
+                )
+                order_id = cursor.fetchone()[0]
+
+                # 3. Сохраняем состав заказа в order_items
+                for row in range(self.cart_table.rowCount()):
+                    product_id = int(self.cart_table.item(row, 4).text())  # из скрытой колонки
+                    quantity = int(self.cart_table.item(row, 1).text())
+                    price = float(self.cart_table.item(row, 2).text())
+
+                    cursor.execute(
+                        "INSERT INTO order_items (order_id, product_id, quantity, price) VALUES (%s, %s, %s, %s)",
+                        (order_id, product_id, quantity, price)
+                    )
+
+            # 4. Подтверждаем изменения (commit)
+            conn.commit()
+            
+            # 🔥 ВЫВОДИМ НОМЕР ЗАКАЗА В СООБЩЕНИИ 🔥
+            QMessageBox.information(self, "Успех", f"Заказ №{order_id} успешно оформлен!")
+            
+            # Очищаем корзину
+            self.cart_table.setRowCount(0)
+            self.update_total()
+
+        except Exception as e:
+            # 5. Откатываем при ошибке (rollback)
+            conn.rollback()
+            QMessageBox.critical(self, "Ошибка", f"Ошибка при сохранении заказа:\n{e}")
+        finally:
+            self.db.release_connection(conn)
 
     # ============================================================
 
@@ -852,10 +895,7 @@ class MainWindow(QMainWindow):
             self.orders_table.setItem(row, 3, QTableWidgetItem(f"{total:.2f}"))
 
     def buy_product(self):
-        QMessageBox.information(
-            self, "Оформление заказа",
-            "Товар успешно добавлен в корзину! Спасибо за покупку в магазине «Мир интерьера»."
-        )
+        self.confirm_order()
 
     def show_admin_panel(self):
         users = self.db.get_users()

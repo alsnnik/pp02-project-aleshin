@@ -346,6 +346,14 @@ def create_card(product, index, main_window):
     price_layout.addWidget(new_price_label, alignment=Qt.AlignRight)
     old_price_label.setVisible(discount_percent > 0)
     card_layout.addLayout(price_layout)
+
+    # 🔥 ДОБАВЛЕНА КНОПКА "ОТКРЫТЬ" 🔥
+    open_btn = QPushButton("Открыть")
+    open_btn.setStyleSheet("QPushButton { background-color: #70B2AF; color: white; border-radius: 5px; padding: 5px 15px; font-weight: bold; } QPushButton:hover { background-color: #5c9694; }")
+    open_btn.setFixedWidth(100)
+    open_btn.clicked.connect(lambda: main_window.open_product_card(product))
+    card_layout.addWidget(open_btn, alignment=Qt.AlignRight | Qt.AlignVCenter)
+
     card.setLayout(card_layout)
 
     if total_quantity <= 3:
@@ -420,10 +428,16 @@ class MainWindow(QMainWindow):
         logo_layout.addWidget(logo_text)
         header_layout.addWidget(logo_container)
         header_layout.addStretch()
-        text = f"ФИО: {self.full_name} ({self.role_title})" if self.full_name else "ФИО: Гость"
+        
+        if self.full_name and self.full_name != "Гость":
+            text = f"ФИО: {self.full_name} ({self.role_title})"
+        else:
+            text = "ФИО: Гость"
+            
         self.name_label = QLabel(text)
         self.name_label.setStyleSheet("font-weight: bold; font-size: 14px; color: #000000;")
         header_layout.addWidget(self.name_label)
+        
         self.cart_btn = QPushButton("Корзина")
         self.cart_btn.setStyleSheet("QPushButton { background-color: #70B2AF; color: white; font-weight: bold; border-radius: 3px; padding: 5px 15px; } QPushButton:hover { background-color: #5c9694; }")
         self.cart_btn.clicked.connect(lambda: self.switch_page(1))
@@ -704,7 +718,6 @@ class MainWindow(QMainWindow):
         self.orders_table.horizontalHeader().setSectionResizeMode(QHeaderView.Stretch)
         layout.addWidget(self.orders_table)
 
-        # 🔥 НОВАЯ КНОПКА ДЛЯ ОЧИСТКИ ЗАКАЗОВ 🔥
         self.clear_orders_btn = QPushButton("Очистить все заказы")
         self.clear_orders_btn.setStyleSheet("""
             QPushButton { background-color: #ff4d4d; color: white; font-weight: bold; border-radius: 5px; padding: 8px; margin-top: 10px; }

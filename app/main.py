@@ -34,10 +34,12 @@ class MainWindow(QMainWindow):
         self.role_title = role_names.get(self.role_id, "Гость")
         
         self.setWindowTitle("Мир интерьера — Каталог")
-        self.resize(950, 750)
+        self.resize(950, 800)
         icon_path = get_resource_path("Мир интерьера.ico")
         self.setWindowIcon(QIcon(icon_path))
         self.setStyleSheet(MAIN_STYLE)
+        
+        self.selected_order_id = None
         
         self.setup_ui()
         self.setup_role_interface()
@@ -447,7 +449,6 @@ class MainWindow(QMainWindow):
         frame.setStyleSheet("QFrame { background-color: #FFFFFF; border: 1px solid #E0E0E0; border-radius: 8px; padding: 15px; }")
         frame_layout = QVBoxLayout(frame)
 
-        # Ручные заголовки
         header_layout = QHBoxLayout()
         header_layout.setContentsMargins(10, 0, 10, 5)
         
@@ -482,16 +483,118 @@ class MainWindow(QMainWindow):
         
         frame_layout.addWidget(self.orders_table)
         layout.addWidget(frame)
+
+        # БЛОК СОСТАВА ЗАКАЗА (С РУЧНЫМИ ЗАГОЛОВКАМИ) 
+        self.details_frame = QFrame()
+        self.details_frame.setStyleSheet("QFrame { background-color: #F8F9FA; border: 1px solid #E0E0E0; border-radius: 8px; padding: 15px; margin-top: 15px; }")
+        details_layout = QVBoxLayout(self.details_frame)
+
+        details_title = QLabel("Состав выбранного заказа:")
+        details_title.setStyleSheet("font-size: 18px; font-weight: bold; color: #333333; margin-bottom: 10px;")
+        details_layout.addWidget(details_title)
+
+        # Ручные заголовки для таблицы состава
+        d_header_layout = QHBoxLayout()
+        d_header_layout.setContentsMargins(10, 0, 10, 5)
+        for text in ["Наименование", "Количество", "Цена", "Сумма"]:
+            lbl = QLabel(text)
+            lbl.setStyleSheet("font-weight: bold; color: #555; font-size: 14px;")
+            lbl.setFixedWidth(220)
+            d_header_layout.addWidget(lbl)
+        d_header_layout.addStretch()
+        details_layout.addLayout(d_header_layout)
+
+        self.details_table = QTableWidget()
+        self.details_table.setColumnCount(4)
+        self.details_table.setHorizontalHeaderLabels(["Наименование", "Количество", "Цена", "Сумма"])
+        
+        d_header = self.details_table.horizontalHeader()
+        d_header.setSectionResizeMode(QHeaderView.Stretch)
+        d_header.setVisible(False) # Скрываем встроенный
+        
+        self.details_table.setEditTriggers(QTableWidget.NoEditTriggers)
+        self.details_table.setSelectionBehavior(QAbstractItemView.SelectRows)
+        self.details_table.verticalHeader().setVisible(False)
+        self.details_table.verticalHeader().setDefaultSectionSize(40)
+        
+        self.details_table.setStyleSheet("""
+            QTableWidget { border: none; background-color: #FFFFFF; }
+            QTableWidget::item { padding: 5px; color: #000000; border-bottom: 1px solid #E0E0E0; }
+        """)
+        
+        details_layout.addWidget(self.details_table)
+
+        self.order_total_label = QLabel("Итого по заказу: 0 ₽")
+        self.order_total_label.setStyleSheet("font-size: 18px; font-weight: bold; color: #0B2C6F; margin-top: 10px;")
+        self.order_total_label.setAlignment(Qt.AlignRight)
+        details_layout.addWidget(self.order_total_label)
+
+        layout.addWidget(self.details_frame)
+        self.details_frame.hide()
+
         layout.addStretch()
         return page
 
-    
     def on_order_click(self, row, column):
-        QMessageBox.information(
-            self, 
-            "Состав заказа", 
-            f"Открытие состава для заказа №{row + 1} (будет реализовано в РТ 37)"
-        )
+        item = self.orders_table.item(row, 0)
+        if item:
+            self.selected_order_id = item.data(Qt.UserRole)
+            self.load_order_details(self.selected_order_id)
+            self.load_total(self.selected_order_id)
+            self.details_frame.show()
+
+    def load_order_details(self, order_id):
+        if not order_id:
+            return
+            
+        conn = self.db.get_connection()
+        if not conn: return
+        
+        try:
+            with conn.cursor() as cursor:
+                # ВАЖНО: Если в базе поле называется не name, а product_name, замени здесь!
+                cursor.execute("""
+                    SELECT COALESCE(p.name, 'Товар удален') AS name,
+                           oi.quantity, oi.price, (oi.quantity * oi.price) AS total
+                    FROM order_items oi
+                    LEFT JOIN products p ON oi.product_id = p.product_id
+                    WHERE oi.order_id = %s
+                """, (order_id,))
+                items = cursor.fetchall()
+                
+                self.details_table.setRowCount(len(items))
+                for row, item in enumerate(items):
+                    name, qty, price, total = item
+                    self.details_table.setItem(row, 0, QTableWidgetItem(str(name)))
+                    self.details_table.setItem(row, 1, QTableWidgetItem(str(qty)))
+                    self.details_table.setItem(row, 2, QTableWidgetItem(f"{price:.2f} ₽"))
+                    self.details_table.setItem(row, 3, QTableWidgetItem(f"{total:.2f} ₽"))
+                    
+        except Exception as e:
+            QMessageBox.warning(self, "Ошибка SQL", f"Не удалось загрузить состав заказа:\n{e}")
+        finally:
+            self.db.release_connection(conn)
+
+    def load_total(self, order_id):
+        if not order_id:
+            return
+            
+        conn = self.db.get_connection()
+        if not conn: return
+        
+        try:
+            with conn.cursor() as cursor:
+                cursor.execute("""
+                    SELECT COALESCE(SUM(quantity * price), 0) AS total
+                    FROM order_items
+                    WHERE order_id = %s
+                """, (order_id,))
+                total = cursor.fetchone()[0]
+                self.order_total_label.setText(f"Итого по заказу: {total:.2f} ₽")
+        except Exception as e:
+            QMessageBox.warning(self, "Ошибка SQL", f"Не удалось посчитать сумму:\n{e}")
+        finally:
+            self.db.release_connection(conn)
 
     def load_orders(self):
         conn = self.db.get_connection()
@@ -518,7 +621,10 @@ class MainWindow(QMainWindow):
                     full_name_str = full_name if full_name else "Гость"
                     status_str = status if status else "Новый"
 
-                    self.orders_table.setItem(row_idx, 0, QTableWidgetItem(str(o_date)))
+                    date_item = QTableWidgetItem(str(o_date))
+                    date_item.setData(Qt.UserRole, o_id) 
+                    
+                    self.orders_table.setItem(row_idx, 0, date_item)
                     self.orders_table.setItem(row_idx, 1, QTableWidgetItem(str(full_name_str)))
                     self.orders_table.setItem(row_idx, 2, QTableWidgetItem(f"{total:.2f} ₽"))
                     self.orders_table.setItem(row_idx, 3, QTableWidgetItem(str(status_str)))

@@ -23,28 +23,37 @@ from product_card import ProductCard
 from catalog import create_card
 from admin_panel import AdminPanelDialog
 
+# 🔥 ПАРА 39: ДИАЛОГ ДОБАВЛЕНИЯ ЗАКАЗА (С ВЫБОРОМ РАЗМЕРА) 🔥
 class AddOrderDialog(QDialog):
     def __init__(self, db, parent=None):
         super().__init__(parent)
         self.db = db
+        self.cart_items = [] 
+        self.selected_product_id = None
+        self.selected_price = 0.0
+
         self.setWindowTitle("Добавить заказ")
-        self.resize(350, 250)
+        self.resize(500, 700)
         self.setStyleSheet("""
-            QDialog { background-color: #FFFFFF; }
+            QDialog { background-color: #F8F9FA; }
             QLabel { color: #333333; font-weight: bold; font-size: 13px; }
-            QComboBox { border: 1px solid #CCCCCC; border-radius: 5px; padding: 5px; background-color: #FFFFFF; color: #000000; font-size: 14px; }
+            QComboBox, QLineEdit { border: 1px solid #CCCCCC; border-radius: 5px; padding: 5px; background-color: #FFFFFF; color: #000000; font-size: 14px; }
             QPushButton { border-radius: 5px; padding: 8px; font-weight: bold; font-size: 14px; }
-            QPushButton#btnSave { background-color: #70B2AF; color: white; }
-            QPushButton#btnSave:hover { background-color: #5c9694; }
+            QPushButton#btnPrimary { background-color: #70B2AF; color: white; }
+            QPushButton#btnPrimary:hover { background-color: #5c9694; }
+            QPushButton#btnSuccess { background-color: #28a745; color: white; }
+            QPushButton#btnSuccess:hover { background-color: #218838; }
             QPushButton#btnCancel { background-color: #E0E0E0; color: #333333; }
             QPushButton#btnCancel:hover { background-color: #CCCCCC; }
         """)
         self.setup_ui()
+        self.load_products()
 
     def setup_ui(self):
         layout = QVBoxLayout(self)
-        layout.setSpacing(15)
+        layout.setSpacing(10)
 
+        # Клиент
         layout.addWidget(QLabel("Клиент:"))
         self.client_combo = QComboBox()
         conn = self.db.get_connection()
@@ -60,28 +69,199 @@ class AddOrderDialog(QDialog):
                 self.db.release_connection(conn)
         layout.addWidget(self.client_combo)
 
-        layout.addWidget(QLabel("Статус заказа:"))
+        # Статус
+        layout.addWidget(QLabel("Статус:"))
         self.status_combo = QComboBox()
         self.status_combo.addItems(["Новый", "В обработке", "Завершён"])
         layout.addWidget(self.status_combo)
 
+        # Поиск товара
+        layout.addWidget(QLabel("Поиск товара:"))
+        self.search_input = QLineEdit()
+        self.search_input.setPlaceholderText("Введите название...")
+        self.search_input.textChanged.connect(self.load_products)
+        layout.addWidget(self.search_input)
+
+        # Таблица товаров
+        layout.addWidget(QLabel("Товар:"))
+        self.products_table = QTableWidget()
+        self.products_table.setColumnCount(2)
+        self.products_table.setHorizontalHeaderLabels(["Наименование", "Цена"])
+        self.products_table.horizontalHeader().setSectionResizeMode(QHeaderView.Stretch)
+        self.products_table.setSelectionBehavior(QAbstractItemView.SelectRows)
+        self.products_table.setEditTriggers(QTableWidget.NoEditTriggers)
+        self.products_table.verticalHeader().setVisible(False)
+        self.products_table.setMaximumHeight(150)
+        self.products_table.cellClicked.connect(self.on_product_selected)
+        layout.addWidget(self.products_table)
+
+        # РАЗМЕР
+        layout.addWidget(QLabel("Размер (Вариант):"))
+        self.size_combo = QComboBox()
+        self.size_combo.currentIndexChanged.connect(self.on_size_selected)
+        layout.addWidget(self.size_combo)
+
+        # Количество
+        layout.addWidget(QLabel("Количество:"))
+        self.quantity_spin = CustomSpinBox()
+        self.quantity_spin.setMinimum(1)
+        self.quantity_spin.setMaximum(1)
+        self.quantity_spin.setStyleSheet("""
+            QSpinBox { 
+                border: 1px solid #CCCCCC; border-radius: 5px; padding: 4px 8px; 
+                padding-right: 28px; background-color: #FFFFFF; color: #000000; 
+                font-size: 14px; 
+            } 
+            QSpinBox:focus { border: 1px solid #70B2AF; }
+        """)
+        layout.addWidget(self.quantity_spin)
+
+        # Кнопка добавить в заказ (временная)
+        self.add_item_btn = QPushButton("Добавить в заказ")
+        self.add_item_btn.setObjectName("btnPrimary")
+        self.add_item_btn.clicked.connect(self.add_item_to_temp)
+        layout.addWidget(self.add_item_btn)
+
+        # Счетчик добавленного
+        self.counter_label = QLabel("Добавлено позиций: 0")
+        self.counter_label.setStyleSheet("color: #555; font-size: 12px;")
+        layout.addWidget(self.counter_label)
+
         layout.addStretch()
 
-        buttons_layout = QHBoxLayout()
-        
-        self.save_button = QPushButton("Сохранить")
-        self.save_button.setObjectName("btnSave")
-        self.save_button.clicked.connect(self.save_order)
-        buttons_layout.addWidget(self.save_button)
+        # Кнопки сохранения / отмены
+        self.save_order_btn = QPushButton("Сохранить заказ")
+        self.save_order_btn.setObjectName("btnSuccess")
+        self.save_order_btn.clicked.connect(self.save_order)
+        layout.addWidget(self.save_order_btn)
 
         self.cancel_button = QPushButton("Отмена")
         self.cancel_button.setObjectName("btnCancel")
         self.cancel_button.clicked.connect(self.reject)
-        buttons_layout.addWidget(self.cancel_button)
+        layout.addWidget(self.cancel_button)
 
-        layout.addLayout(buttons_layout)
+    def load_products(self):
+        search = self.search_input.text().strip()
+        conn = self.db.get_connection()
+        if not conn: return
+        try:
+            with conn.cursor() as cursor:
+                cursor.execute("""
+                    SELECT p.product_id, p.name, p.price
+                    FROM products p
+                    WHERE p.name ILIKE %s
+                    ORDER BY p.name
+                """, (f"%{search}%",))
+                products = cursor.fetchall()
+                
+                self.products_table.setRowCount(len(products))
+                for row, prod in enumerate(products):
+                    p_id, name, price = prod
+                    
+                    name_item = QTableWidgetItem(str(name))
+                    name_item.setData(Qt.UserRole, p_id)
+                    name_item.setData(Qt.UserRole + 1, float(price))
+                    
+                    self.products_table.setItem(row, 0, name_item)
+                    self.products_table.setItem(row, 1, QTableWidgetItem(f"{price:.2f} ₽"))
+        except Exception as e:
+            print(f"Ошибка поиска: {e}")
+        finally:
+            self.db.release_connection(conn)
+
+    def on_product_selected(self, row, column):
+        item = self.products_table.item(row, 0)
+        if not item: return
+        
+        self.selected_product_id = item.data(Qt.UserRole)
+        self.selected_price = item.data(Qt.UserRole + 1)
+
+        # Загружаем размеры для товара
+        self.size_combo.blockSignals(True) 
+        self.size_combo.clear()
+        
+        conn = self.db.get_connection()
+        if conn:
+            try:
+                with conn.cursor() as cursor:
+                    # Сначала ищем в остатках
+                    cursor.execute("""
+                        SELECT s.size_id, s.value, si.quantity
+                        FROM stock_items si
+                        JOIN sizes s ON si.size_id = s.size_id
+                        WHERE si.product_id = %s
+                    """, (self.selected_product_id,))
+                    sizes = cursor.fetchall()
+                    
+                    if not sizes:
+                        # Если остатков нет, показываем все доступные размеры из таблицы sizes
+                        cursor.execute("SELECT size_id, value FROM sizes")
+                        all_sizes = cursor.fetchall()
+                        for s in all_sizes:
+                            self.size_combo.addItem(f"{s[1]} (0)", s[0])
+                    else:
+                        for size in sizes:
+                            self.size_combo.addItem(f"{size[1]} (В наличии: {size[2]})", size[0])
+                            
+            except Exception as e:
+                QMessageBox.warning(self, "Ошибка SQL", f"Не удалось загрузить размеры:\n{e}")
+            finally:
+                self.db.release_connection(conn)
+        
+        self.size_combo.blockSignals(False)
+        self.on_size_selected()
+
+    def on_size_selected(self):
+        size_id = self.size_combo.currentData()
+        if not size_id or not self.selected_product_id:
+            self.quantity_spin.setMaximum(1)
+            return
+            
+        conn = self.db.get_connection()
+        if conn:
+            try:
+                with conn.cursor() as cursor:
+                    cursor.execute("""
+                        SELECT COALESCE(SUM(quantity), 0) 
+                        FROM stock_items 
+                        WHERE product_id = %s AND size_id = %s
+                    """, (self.selected_product_id, size_id))
+                    stock = cursor.fetchone()[0]
+                    self.quantity_spin.setMaximum(stock if stock > 0 else 1)
+            except Exception as e:
+                print(f"Ошибка остатков размера: {e}")
+            finally:
+                self.db.release_connection(conn)
+
+    def add_item_to_temp(self):
+        if not self.selected_product_id:
+            QMessageBox.warning(self, "Ошибка", "Выберите товар из таблицы!")
+            return
+            
+        size_id = self.size_combo.currentData()
+        if not size_id:
+            QMessageBox.warning(self, "Ошибка", "Выберите размер!")
+            return
+
+        qty = self.quantity_spin.value()
+        name = self.products_table.currentItem().text()
+        
+        self.cart_items.append({
+            'product_id': self.selected_product_id,
+            'size_id': size_id,
+            'quantity': qty,
+            'price': self.selected_price,
+            'name': name
+        })
+        
+        self.counter_label.setText(f"Добавлено позиций: {len(self.cart_items)}")
+        QMessageBox.information(self, "Успех", "Товар добавлен в список. Не забудьте нажать 'Сохранить заказ'.")
 
     def save_order(self):
+        if not self.cart_items:
+            QMessageBox.warning(self, "Ошибка", "Вы не добавили ни одного товара в заказ!")
+            return
+
         user_id = self.client_combo.currentData()
         if not user_id:
             QMessageBox.warning(self, "Ошибка", "Выберите клиента!")
@@ -98,8 +278,25 @@ class AddOrderDialog(QDialog):
                     (date.today(), user_id, status)
                 )
                 order_id = cursor.fetchone()[0]
+
+                for item in self.cart_items:
+                    cursor.execute(
+                        "INSERT INTO order_items (order_id, product_id, size_id, quantity, price) VALUES (%s, %s, %s, %s, %s)",
+                        (order_id, item['product_id'], item['size_id'], item['quantity'], item['price'])
+                    )
+                    
+                    cursor.execute("""
+                        UPDATE stock_items 
+                        SET quantity = quantity - %s 
+                        WHERE ctid = (
+                            SELECT ctid FROM stock_items 
+                            WHERE product_id = %s AND size_id = %s AND quantity >= %s 
+                            LIMIT 1
+                        )
+                    """, (item['quantity'], item['product_id'], item['size_id'], item['quantity']))
+
             conn.commit()
-            QMessageBox.information(self, "Успех", f"Заказ №{order_id} успешно добавлен!")
+            QMessageBox.information(self, "Успех", f"Заказ №{order_id} успешно создан с {len(self.cart_items)} позициями!")
             self.accept()
         except Exception as e:
             conn.rollback()
@@ -119,7 +316,7 @@ class MainWindow(QMainWindow):
         self.role_title = role_names.get(self.role_id, "Гость")
         
         self.setWindowTitle("Мир интерьера — Каталог")
-        self.resize(1000, 800) # Сделал чуть шире
+        self.resize(1000, 800)
         icon_path = get_resource_path("Мир интерьера.ico")
         self.setWindowIcon(QIcon(icon_path))
         self.setStyleSheet(MAIN_STYLE)
@@ -530,13 +727,11 @@ class MainWindow(QMainWindow):
         top_buttons_layout.addStretch()
         layout.addLayout(top_buttons_layout)
 
-        # Рамка таблицы заказов
         frame = QFrame()
-        frame.setStyleSheet("QFrame { background-color: #FFFFFF; border: 1px solid #E0E0E0; border-radius: 8px; }") # Убрали padding, чтобы расширить
+        frame.setStyleSheet("QFrame { background-color: #FFFFFF; border: 1px solid #E0E0E0; border-radius: 8px; }")
         frame_layout = QVBoxLayout(frame)
         frame_layout.setContentsMargins(0, 0, 0, 0)
 
-        # Ручные заголовки (растягиваются)
         header_layout = QHBoxLayout()
         header_layout.setContentsMargins(15, 15, 15, 5)
         
@@ -544,7 +739,7 @@ class MainWindow(QMainWindow):
         for text in headers:
             lbl = QLabel(text)
             lbl.setStyleSheet("font-weight: bold; color: #555; font-size: 14px;")
-            header_layout.addWidget(lbl, 1) # stretch=1 распределяет равномерно
+            header_layout.addWidget(lbl, 1)
             
         frame_layout.addLayout(header_layout)
 
@@ -571,7 +766,6 @@ class MainWindow(QMainWindow):
         frame_layout.addWidget(self.orders_table)
         layout.addWidget(frame)
 
-        # Блок состава заказа
         self.details_frame = QFrame()
         self.details_frame.setStyleSheet("QFrame { background-color: #F8F9FA; border: 1px solid #E0E0E0; border-radius: 8px; padding: 15px; margin-top: 15px; }")
         details_layout = QVBoxLayout(self.details_frame)
@@ -580,13 +774,12 @@ class MainWindow(QMainWindow):
         details_title.setStyleSheet("font-size: 18px; font-weight: bold; color: #333333; margin-bottom: 10px;")
         details_layout.addWidget(details_title)
 
-        # Ручные заголовки для таблицы состава
         d_header_layout = QHBoxLayout()
         d_header_layout.setContentsMargins(0, 0, 0, 5)
         for text in ["Наименование", "Количество", "Цена", "Сумма"]:
             lbl = QLabel(text)
             lbl.setStyleSheet("font-weight: bold; color: #555; font-size: 14px;")
-            d_header_layout.addWidget(lbl, 1) # stretch=1
+            d_header_layout.addWidget(lbl, 1)
         details_layout.addLayout(d_header_layout)
 
         self.details_table = QTableWidget()
@@ -625,7 +818,6 @@ class MainWindow(QMainWindow):
         if dialog.exec() == QDialog.Accepted:
             self.load_orders()
 
-   
     def on_order_click(self, row, column):
         item = self.orders_table.item(row, 0)
         if not item:
@@ -633,12 +825,10 @@ class MainWindow(QMainWindow):
             
         clicked_order_id = item.data(Qt.UserRole)
         
-        # Если кликнули на тот же заказ, который уже открыт — скрываем его
         if self.details_frame.isVisible() and self.selected_order_id == clicked_order_id:
             self.details_frame.hide()
             self.selected_order_id = None
         else:
-            # Иначе показываем состав нового заказа
             self.selected_order_id = clicked_order_id
             self.load_order_details(self.selected_order_id)
             self.load_total(self.selected_order_id)
@@ -810,7 +1000,7 @@ class MainWindow(QMainWindow):
 
 if __name__ == "__main__":
     app = QApplication(sys.argv)
-    app.setApplicationName("PP02")
+    app.setApplicationName("PP02")  
     db = Database()
     login_window = LoginWindow(db)
     login_window.show()

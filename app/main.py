@@ -24,9 +24,9 @@ from catalog import create_card
 from admin_panel import AdminPanelDialog
 
 
-# ==============================================================================
+
 # ПАРА 39: ДОБАВЛЕНИЯ ЗАКАЗА (С ВЫБОРОМ РАЗМЕРА) 
-# ==============================================================================
+
 class AddOrderDialog(QDialog):
     def __init__(self, db, parent=None):
         super().__init__(parent)
@@ -307,9 +307,9 @@ class AddOrderDialog(QDialog):
             self.db.release_connection(conn)
 
 
-# ==============================================================================
+
 # ПАРА 41-42: РЕДАКТИРОВАНИЕ ЗАКАЗА (ИЗМЕНЕНИЕ ДАТЫ, УДАЛЕНИЕ ПОЗИЦИЙ)
-# ==============================================================================
+
 class EditOrderDialog(QDialog):
     def __init__(self, db, order_id, parent=None):
         super().__init__(parent)
@@ -317,20 +317,48 @@ class EditOrderDialog(QDialog):
         self.order_id = order_id
         self.setWindowTitle(f"Редактировать заказ №{order_id}")
         self.resize(700, 800) 
+        
+        # СТИЛИ (КАК НА 2-М СКРИНШОТЕ)
         self.setStyleSheet("""
             QDialog { background-color: #F8F9FA; }
             QLabel { color: #333333; font-weight: bold; font-size: 14px; }
-            QComboBox, QLineEdit, QDateEdit { border: 1px solid #CCCCCC; border-radius: 5px; padding: 6px; background-color: #FFFFFF; color: #000000; font-size: 14px; }
-            QPushButton { border-radius: 5px; padding: 10px; font-weight: bold; font-size: 14px; }
+            QComboBox, QLineEdit, QDateEdit { 
+                border: 1px solid #CCCCCC; 
+                border-radius: 5px; 
+                padding: 6px; 
+                background-color: #FFFFFF; 
+                color: #000000; 
+                font-size: 14px; 
+            }
+            QPushButton { 
+                border-radius: 5px; 
+                padding: 10px; 
+                font-weight: bold; 
+                font-size: 14px; 
+            }
             QPushButton#btnSuccess { background-color: #28a745; color: white; }
             QPushButton#btnSuccess:hover { background-color: #218838; }
             QPushButton#btnDanger { background-color: #ff4d4d; color: white; }
             QPushButton#btnDanger:hover { background-color: #cc0000; }
             QPushButton#btnCancel { background-color: #E0E0E0; color: #333333; }
             QPushButton#btnCancel:hover { background-color: #CCCCCC; }
-            QTableWidget { border: 1px solid #E0E0E0; background-color: #FFFFFF; border-radius: 5px; }
-            QTableWidget::item { padding: 5px; color: #000000; border-bottom: 1px solid #E0E0E0; }
-            QHeaderView::section { background-color: #F8F9FA; padding: 6px; border: none; font-weight: bold; color: #555; }
+            QTableWidget { 
+                border: 1px solid #E0E0E0; 
+                background-color: #FFFFFF; 
+                border-radius: 5px; 
+            }
+            QTableWidget::item { 
+                padding: 5px; 
+                color: #000000; 
+                border-bottom: 1px solid #E0E0E0; 
+            }
+            QHeaderView::section { 
+                background-color: #F8F9FA; 
+                padding: 6px; 
+                border: none; 
+                font-weight: bold; 
+                color: #555; 
+            }
         """)
         self.setup_ui()
         self.load_order_data()
@@ -384,13 +412,13 @@ class EditOrderDialog(QDialog):
         
         layout.addWidget(self.items_table)
 
-        # Кнопка удаления позиции
+        # Кнопка удаления позиции (красная)
         self.remove_item_btn = QPushButton("Удалить выбранную позицию")
         self.remove_item_btn.setObjectName("btnDanger")
         self.remove_item_btn.clicked.connect(self.remove_item)
         layout.addWidget(self.remove_item_btn)
 
-        # Итого
+        # Итого (справа)
         self.total_label = QLabel("Итого по заказу: 0 ₽")
         self.total_label.setStyleSheet("font-size: 18px; font-weight: bold; color: #0B2C6F;")
         self.total_label.setAlignment(Qt.AlignRight)
@@ -398,7 +426,7 @@ class EditOrderDialog(QDialog):
 
         layout.addStretch()
 
-        # Кнопки
+        # Кнопки сохранения (зеленая) и отмены (серая)
         self.save_btn = QPushButton("Сохранить изменения")
         self.save_btn.setObjectName("btnSuccess")
         self.save_btn.clicked.connect(self.save_order)
@@ -566,9 +594,9 @@ class EditOrderDialog(QDialog):
             self.db.release_connection(conn)
 
 
-# ==============================================================================
+
 # ГЛАВНОЕ ОКНО
-# ==============================================================================
+
 class MainWindow(QMainWindow):
     def __init__(self, user_id=None, role_id=None, full_name=None):
         super().__init__()
@@ -1049,9 +1077,9 @@ class MainWindow(QMainWindow):
         if dialog.exec() == QDialog.Accepted:
             self.load_orders()
 
-    # ==========================================================================
+   
     # ПАРА 43: УДАЛЕНИЕ ЗАКАЗА (С ПОДТВЕРЖДЕНИЕМ)
-    # ==========================================================================
+   
     def delete_order(self):
         # 1. Проверка на None
         if not self.selected_order_id:

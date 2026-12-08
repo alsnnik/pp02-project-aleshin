@@ -24,9 +24,9 @@ from catalog import create_card
 from admin_panel import AdminPanelDialog
 
 
-
+# ==============================================================================
 # ПАРА 39: ДОБАВЛЕНИЯ ЗАКАЗА (С ВЫБОРОМ РАЗМЕРА) 
-
+# ==============================================================================
 class AddOrderDialog(QDialog):
     def __init__(self, db, parent=None):
         super().__init__(parent)
@@ -188,7 +188,6 @@ class AddOrderDialog(QDialog):
         if conn:
             try:
                 with conn.cursor() as cursor:
-                    # Сначала ищем в остатках
                     cursor.execute("""
                         SELECT s.size_id, s.value, si.quantity
                         FROM stock_items si
@@ -198,7 +197,6 @@ class AddOrderDialog(QDialog):
                     sizes = cursor.fetchall()
                     
                     if not sizes:
-                        # Если остатков нет, показываем все доступные размеры из таблицы sizes
                         cursor.execute("SELECT size_id, value FROM sizes")
                         all_sizes = cursor.fetchall()
                         for s in all_sizes:
@@ -277,7 +275,6 @@ class AddOrderDialog(QDialog):
 
         try:
             with conn.cursor() as cursor:
-                # ВСТАВЛЯЕМ СТАТУС В БД
                 cursor.execute(
                     "INSERT INTO orders (order_date, user_id, status) VALUES (%s, %s, %s) RETURNING order_id",
                     (date.today(), user_id, status)
@@ -310,16 +307,16 @@ class AddOrderDialog(QDialog):
             self.db.release_connection(conn)
 
 
-
+# ==============================================================================
 # ПАРА 41-42: РЕДАКТИРОВАНИЕ ЗАКАЗА (ИЗМЕНЕНИЕ ДАТЫ, УДАЛЕНИЕ ПОЗИЦИЙ)
-
+# ==============================================================================
 class EditOrderDialog(QDialog):
     def __init__(self, db, order_id, parent=None):
         super().__init__(parent)
         self.db = db
         self.order_id = order_id
         self.setWindowTitle(f"Редактировать заказ №{order_id}")
-        self.resize(700, 800) # Увеличили окно, чтобы поместилась таблица
+        self.resize(700, 800) 
         self.setStyleSheet("""
             QDialog { background-color: #F8F9FA; }
             QLabel { color: #333333; font-weight: bold; font-size: 14px; }
@@ -383,7 +380,6 @@ class EditOrderDialog(QDialog):
         self.items_table.verticalHeader().setVisible(False)
         self.items_table.setMaximumHeight(200)
         
-        # Скрываем колонку с ID позиции
         self.items_table.setColumnHidden(4, True)
         
         layout.addWidget(self.items_table)
@@ -432,7 +428,6 @@ class EditOrderDialog(QDialog):
                 
                 order_date, user_id, status = order
                 
-                # Установка даты
                 if order_date:
                     if isinstance(order_date, str):
                         qdate = QDate.fromString(order_date, "yyyy-MM-dd")
@@ -440,18 +435,15 @@ class EditOrderDialog(QDialog):
                         qdate = QDate(order_date.year, order_date.month, order_date.day)
                     self.date_edit.setDate(qdate)
                 
-                # Установка клиента
                 index = self.client_combo.findData(user_id)
                 if index >= 0:
                     self.client_combo.setCurrentIndex(index)
                 
-                # Установка статуса
                 if status:
                     idx_status = self.status_combo.findText(status)
                     if idx_status >= 0:
                         self.status_combo.setCurrentIndex(idx_status)
                         
-            # Загрузка состава заказа и суммы
             self.load_order_details()
             self.load_total()
                         
@@ -466,7 +458,6 @@ class EditOrderDialog(QDialog):
         if not conn: return
         try:
             with conn.cursor() as cursor:
-                # ВАЖНО: получаем order_item_id для удаления
                 cursor.execute("""
                     SELECT oi.order_item_id, COALESCE(p.name, 'Товар удален') AS name,
                            oi.quantity, oi.price, (oi.quantity * oi.price) AS total
@@ -481,7 +472,7 @@ class EditOrderDialog(QDialog):
                     item_id, name, qty, price, total = item
                     
                     name_item = QTableWidgetItem(str(name))
-                    name_item.setData(Qt.UserRole, item_id) # Сохраняем ID позиции
+                    name_item.setData(Qt.UserRole, item_id)
                     
                     self.items_table.setItem(row, 0, name_item)
                     self.items_table.setItem(row, 1, QTableWidgetItem(str(qty)))
@@ -511,7 +502,6 @@ class EditOrderDialog(QDialog):
             self.db.release_connection(conn)
 
     def remove_item(self):
-        # ПАРА 42: Удаление позиции (DELETE)
         row = self.items_table.currentRow()
         if row < 0:
             QMessageBox.warning(self, "Ошибка", "Выберите позицию для удаления!")
@@ -538,12 +528,10 @@ class EditOrderDialog(QDialog):
         if not conn: return
         try:
             with conn.cursor() as cursor:
-                # Выполняем DELETE
                 cursor.execute("DELETE FROM order_items WHERE order_item_id = %s", (order_item_id,))
             conn.commit()
             QMessageBox.information(self, "Успех", "Позиция успешно удалена!")
             
-            # ПАРА 42: Обновляем состав и сумму
             self.load_order_details()
             self.load_total()
             
@@ -554,7 +542,6 @@ class EditOrderDialog(QDialog):
             self.db.release_connection(conn)
 
     def save_order(self):
-        # ПАРА 42: Сохранение измененной даты (UPDATE)
         conn = self.db.get_connection()
         if not conn: return
         try:
@@ -579,9 +566,9 @@ class EditOrderDialog(QDialog):
             self.db.release_connection(conn)
 
 
-
+# ==============================================================================
 # ГЛАВНОЕ ОКНО
-
+# ==============================================================================
 class MainWindow(QMainWindow):
     def __init__(self, user_id=None, role_id=None, full_name=None):
         super().__init__()
@@ -1000,7 +987,7 @@ class MainWindow(QMainWindow):
 
         self.delete_order_button = QPushButton("Удалить заказ")
         self.delete_order_button.setStyleSheet("QPushButton { background-color: #ff4d4d; color: white; font-weight: bold; border-radius: 5px; padding: 8px 15px; } QPushButton:hover { background-color: #cc0000; }")
-        self.delete_order_button.clicked.connect(lambda: QMessageBox.information(self, "Инфо", "Функция в разработке"))
+        self.delete_order_button.clicked.connect(self.delete_order)
         top_buttons_layout.addWidget(self.delete_order_button)
         
         top_buttons_layout.addStretch()
@@ -1054,7 +1041,6 @@ class MainWindow(QMainWindow):
             self.load_orders()
 
     def open_edit_order_dialog(self):
-        # Проверка order_id на None
         if not self.selected_order_id:
             QMessageBox.warning(self, "Ошибка", "Сначала выберите заказ в таблице!")
             return
@@ -1063,11 +1049,51 @@ class MainWindow(QMainWindow):
         if dialog.exec() == QDialog.Accepted:
             self.load_orders()
 
+    # ==========================================================================
+    # ПАРА 43: УДАЛЕНИЕ ЗАКАЗА (С ПОДТВЕРЖДЕНИЕМ)
+    # ==========================================================================
+    def delete_order(self):
+        # 1. Проверка на None
+        if not self.selected_order_id:
+            QMessageBox.warning(self, "Ошибка", "Сначала выберите заказ в таблице!")
+            return
+
+        # 2. Подтверждение удаления
+        reply = QMessageBox.question(
+            self, "Удаление заказа", 
+            f"Вы уверены, что хотите удалить заказ №{self.selected_order_id}?\nЭто действие нельзя отменить.",
+            QMessageBox.Yes | QMessageBox.No, QMessageBox.No
+        )
+        if reply != QMessageBox.Yes:
+            return
+
+        # 3. Удаление из БД
+        conn = self.db.get_connection()
+        if not conn: return
+        try:
+            with conn.cursor() as cursor:
+                # ВАЖНО: Сначала удаляем состав заказа (order_items)
+                cursor.execute("DELETE FROM order_items WHERE order_id = %s", (self.selected_order_id,))
+                # Затем удаляем сам заказ (orders)
+                cursor.execute("DELETE FROM orders WHERE order_id = %s", (self.selected_order_id,))
+                
+            conn.commit()
+            QMessageBox.information(self, "Успех", "Заказ успешно удалён!")
+            
+            # 4. Обновление списка и сброс выбранного ID
+            self.selected_order_id = None
+            self.load_orders()
+            
+        except Exception as e:
+            conn.rollback()
+            QMessageBox.critical(self, "Ошибка", f"Ошибка при удалении заказа:\n{e}")
+        finally:
+            self.db.release_connection(conn)
+
     def on_order_click(self, row, column):
         item = self.orders_table.item(row, 0)
         if not item:
             return
-        # Сохраняем ID выбранного заказа
         self.selected_order_id = item.data(Qt.UserRole)
 
     def load_orders(self):
@@ -1148,7 +1174,6 @@ class MainWindow(QMainWindow):
         self.add_order_button.hide()
         self.edit_order_button.hide()
         self.delete_order_button.hide()
-        # Скрываем нижнюю кнопку по умолчанию
         self.bottom_edit_button.hide() 
 
         if self.role_id == 1: # Администратор
@@ -1157,7 +1182,7 @@ class MainWindow(QMainWindow):
             self.add_order_button.show()
             self.edit_order_button.show()
             self.delete_order_button.show()
-            self.bottom_edit_button.show() # Показываем нижнюю кнопку Админу
+            self.bottom_edit_button.show() 
         elif self.role_id == 2: # Менеджер
             self.manager_button.show()
             self.add_order_button.show()
@@ -1171,6 +1196,7 @@ class MainWindow(QMainWindow):
         print("Кнопка 'Заказы' видна:", self.manager_button.isVisible())
         print("Кнопка 'Добавить' видна:", self.add_order_button.isVisible())
         print("Кнопка 'Редактировать' видна:", self.edit_order_button.isVisible())
+        print("Кнопка 'Удалить' видна:", self.delete_order_button.isVisible())
         print("-" * 40)
 
     def logout(self):

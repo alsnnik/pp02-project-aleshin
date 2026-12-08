@@ -2,7 +2,6 @@ import sys
 import os
 from datetime import date
 
-# 1. Пути
 sys.path.append(os.path.dirname(os.path.abspath(__file__)))
 sys.path.append(os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "src", "db"))
 
@@ -12,12 +11,12 @@ from login_window import LoginWindow
 from PySide6.QtWidgets import (
     QApplication, QMainWindow, QWidget, QVBoxLayout, QHBoxLayout, QLabel,
     QScrollArea, QPushButton, QMessageBox, QLineEdit, QComboBox,
-    QTableWidget, QTableWidgetItem, QHeaderView, QStackedWidget
+    QTableWidget, QTableWidgetItem, QHeaderView, QStackedWidget,
+    QGridLayout, QFrame 
 )
 from PySide6.QtGui import QIcon, QPixmap
 from PySide6.QtCore import Qt
 
-# Импорты наших модулей
 from styles import MAIN_STYLE
 from utils import get_resource_path, CustomSpinBox
 from product_card import ProductCard
@@ -35,7 +34,7 @@ class MainWindow(QMainWindow):
         self.role_title = role_names.get(self.role_id, "Гость")
         
         self.setWindowTitle("Мир интерьера — Каталог")
-        self.resize(850, 750)
+        self.resize(950, 750)
         icon_path = get_resource_path("Мир интерьера.ico")
         self.setWindowIcon(QIcon(icon_path))
         self.setStyleSheet(MAIN_STYLE)
@@ -65,22 +64,24 @@ class MainWindow(QMainWindow):
     def setup_ui(self):
         central = QWidget()
         main_layout = QVBoxLayout(central)
-        main_layout.setContentsMargins(10, 10, 10, 10)
+        main_layout.setContentsMargins(15, 15, 15, 15)
 
         # ШАПКА
         header_widget = QWidget()
         header_layout = QHBoxLayout(header_widget)
         header_layout.setContentsMargins(0, 0, 0, 0)
+        
         logo_container = QWidget()
         logo_container.setStyleSheet("background-color: #D2F6E7; border-radius: 5px;")
         logo_layout = QHBoxLayout(logo_container)
+        logo_layout.setContentsMargins(5, 5, 10, 5)
         logo = QLabel()
         logo_path = get_resource_path("Мир интерьера.png")
         if os.path.exists(logo_path):
-            logo.setPixmap(QPixmap(logo_path).scaled(40, 40, Qt.KeepAspectRatio, Qt.SmoothTransformation))
+            logo.setPixmap(QPixmap(logo_path).scaled(30, 30, Qt.KeepAspectRatio, Qt.SmoothTransformation))
         logo_layout.addWidget(logo)
         logo_text = QLabel("Мир интерьера")
-        logo_text.setStyleSheet("font-weight: bold; color: #1a5e3a; font-size: 14px;")
+        logo_text.setStyleSheet("font-weight: bold; color: #1a5e3a; font-size: 16px;")
         logo_layout.addWidget(logo_text)
         header_layout.addWidget(logo_container)
         header_layout.addStretch()
@@ -91,35 +92,36 @@ class MainWindow(QMainWindow):
             text = "ФИО: Гость"
             
         self.name_label = QLabel(text)
-        self.name_label.setStyleSheet("font-weight: bold; font-size: 14px; color: #000000;")
+        self.name_label.setStyleSheet("font-weight: bold; font-size: 15px; color: #000000;")
         header_layout.addWidget(self.name_label)
         
         self.cart_btn = QPushButton("Корзина")
-        self.cart_btn.setStyleSheet("QPushButton { background-color: #70B2AF; color: white; font-weight: bold; border-radius: 3px; padding: 5px 15px; } QPushButton:hover { background-color: #5c9694; }")
+        self.cart_btn.setStyleSheet("QPushButton { background-color: #70B2AF; color: white; font-weight: bold; border-radius: 5px; padding: 6px 15px; } QPushButton:hover { background-color: #5c9694; }")
         self.cart_btn.clicked.connect(lambda: self.switch_page(1))
         header_layout.addWidget(self.cart_btn)
+        
         self.logout_button = QPushButton("Выход")
-        self.logout_button.setStyleSheet("QPushButton { background-color: #D2F6E7; color: #000000; font-weight: bold; border-radius: 3px; padding: 5px 15px; } QPushButton:hover { background-color: #b5e5d3; }")
+        self.logout_button.setStyleSheet("QPushButton { background-color: #D2F6E7; color: #000000; font-weight: bold; border-radius: 5px; padding: 6px 15px; } QPushButton:hover { background-color: #b5e5d3; }")
         self.logout_button.clicked.connect(self.logout)
         header_layout.addWidget(self.logout_button)
         main_layout.addWidget(header_widget)
 
-        line = QWidget()
-        line.setFixedHeight(1)
-        line.setStyleSheet("background-color: #E0E0E0;")
-        main_layout.addWidget(line)
-
         # ВЕРХНИЕ КНОПКИ
         buttons_layout = QHBoxLayout()
+        buttons_layout.setContentsMargins(0, 10, 0, 10)
+        
         self.order_button = QPushButton("Купить товар")
         self.order_button.clicked.connect(self.buy_product)
         buttons_layout.addWidget(self.order_button)
+        
         self.manager_button = QPushButton("Заказы (менеджер)")
         self.manager_button.clicked.connect(lambda: self.switch_page(2))
         buttons_layout.addWidget(self.manager_button)
+        
         self.admin_button = QPushButton("Админ-панель")
         self.admin_button.clicked.connect(self.show_admin_panel)
         buttons_layout.addWidget(self.admin_button)
+        
         buttons_layout.addStretch()
         main_layout.addLayout(buttons_layout)
 
@@ -156,11 +158,15 @@ class MainWindow(QMainWindow):
         page = QWidget()
         layout = QVBoxLayout(page)
         layout.setContentsMargins(0, 0, 0, 0)
+        
         filters_layout = QHBoxLayout()
-        filters_layout.setContentsMargins(0, 10, 0, 10)
+        filters_layout.setContentsMargins(0, 5, 0, 15)
+        
         self.search_input = QLineEdit()
         self.search_input.setPlaceholderText("Поиск по названию...")
         self.search_input.textChanged.connect(self.load_products)
+        self.search_input.setStyleSheet("padding: 8px; border: 1px solid #CCCCCC; border-radius: 5px;")
+        
         self.filter_combo = QComboBox()
         self.filter_combo.addItem("Все категории")
         try:
@@ -171,26 +177,32 @@ class MainWindow(QMainWindow):
                     if cat_name: self.filter_combo.addItem(str(cat_name))
             else: self.filter_combo.addItems(["Столы", "Стулья", "Диваны", "Текстиль", "Освещение"])
         except Exception as e:
-            print(f"Ошибка загрузки категорий: {e}")
             self.filter_combo.addItems(["Столы", "Стулья", "Диваны", "Текстиль", "Освещение"])
         self.filter_combo.currentIndexChanged.connect(self.load_products)
+        
         self.sort_combo = QComboBox()
         self.sort_combo.addItems(["По возрастанию цены", "По убыванию цены"])
         self.sort_combo.currentIndexChanged.connect(self.load_products)
-        self.filter_combo.setMinimumWidth(150)
-        self.sort_combo.setMinimumWidth(180)
+        
+        self.filter_combo.setMinimumWidth(180)
+        self.sort_combo.setMinimumWidth(200)
+        
         filters_layout.addWidget(self.search_input, 1)
         filters_layout.addWidget(self.filter_combo)
         filters_layout.addWidget(self.sort_combo)
         layout.addLayout(filters_layout)
+        
         self.scroll = QScrollArea()
         self.scroll.setWidgetResizable(True)
-        self.scroll.setStyleSheet("QScrollArea { border: none; background-color: #FFFFFF; }")
+        self.scroll.setStyleSheet("QScrollArea { border: none; background-color: #F8F9FA; }")
+        
         self.container = QWidget()
-        self.container.setStyleSheet("background-color: #FFFFFF;")
-        self.list_layout = QVBoxLayout(self.container)
-        self.list_layout.setAlignment(Qt.AlignTop)
-        self.list_layout.setSpacing(10)
+        self.container.setStyleSheet("background-color: #F8F9FA;")
+        
+        self.grid_layout = QGridLayout(self.container)
+        self.grid_layout.setAlignment(Qt.AlignTop)
+        self.grid_layout.setSpacing(10)
+        
         self.scroll.setWidget(self.container)
         layout.addWidget(self.scroll)
         return page
@@ -198,48 +210,92 @@ class MainWindow(QMainWindow):
     def _create_cart_page(self):
         page = QWidget()
         layout = QVBoxLayout(page)
+        
         title = QLabel("Корзина")
-        title.setStyleSheet("font-size: 20px; font-weight: bold; color: #0B2C6F; margin-bottom: 10px;")
+        title.setStyleSheet("font-size: 24px; font-weight: bold; color: #333333; margin-bottom: 10px;")
         layout.addWidget(title)
 
+        # Таблица
         self.cart_table = QTableWidget()
         self.cart_table.setColumnCount(6)
         self.cart_table.setHorizontalHeaderLabels(["Наименование", "Количество", "Цена", "Сумма", "ID", "SizeID"])
-        self.cart_table.horizontalHeader().setSectionResizeMode(QHeaderView.Stretch)
-        self.cart_table.setStyleSheet("QTableWidget { color: #000000; background-color: #FFFFFF; } QTableWidget::item { color: #000000; }")
+        
+        header = self.cart_table.horizontalHeader()
+        header.setSectionResizeMode(QHeaderView.Stretch)
+        header.setDefaultAlignment(Qt.AlignCenter)
+        
+        self.cart_table.setStyleSheet("""
+            QTableWidget { border: 1px solid #E0E0E0; background-color: #FFFFFF; border-radius: 5px; }
+            QTableWidget::item { padding: 5px; color: #000000; }
+        """)
+        self.cart_table.verticalHeader().setDefaultSectionSize(45)
+        self.cart_table.setEditTriggers(QTableWidget.NoEditTriggers)
+        self.cart_table.setSelectionBehavior(QTableWidget.SelectRows)
         layout.addWidget(self.cart_table)
 
-        bottom_layout = QHBoxLayout()
-        change_label = QLabel("Новое кол-во:")
-        change_label.setStyleSheet("font-weight: bold; color: #000000;")
-        bottom_layout.addWidget(change_label)
+       
+        layout.addSpacing(15) # Отступ после таблицы
+
+        # 1. Изменение количества
+        row1_layout = QHBoxLayout()
+        change_label = QLabel("Новое количество:")
+        change_label.setStyleSheet("font-weight: bold; color: #333333;")
+        row1_layout.addWidget(change_label)
 
         self.change_quantity_spin = CustomSpinBox()
         self.change_quantity_spin.setMinimum(1)
         self.change_quantity_spin.setMaximum(999)
-        self.change_quantity_spin.setStyleSheet("QSpinBox { border: 1px solid #CCCCCC; border-radius: 5px; padding: 4px 8px; padding-right: 28px; background-color: #FFFFFF; color: #000000; font-size: 14px; min-width: 60px; } QSpinBox:focus { border: 1px solid #70B2AF; }")
-        bottom_layout.addWidget(self.change_quantity_spin)
+        self.change_quantity_spin.setStyleSheet("""
+            QSpinBox { 
+                border: 1px solid #CCCCCC; border-radius: 5px; padding: 4px 8px; 
+                padding-right: 28px; background-color: #FFFFFF; color: #000000; 
+                font-size: 14px; min-width: 80px; 
+            } 
+            QSpinBox:focus { border: 1px solid #70B2AF; }
+        """)
+        row1_layout.addWidget(self.change_quantity_spin)
 
-        self.change_quantity_button = QPushButton("Изменить")
-        self.change_quantity_button.setStyleSheet("QPushButton { background-color: #70B2AF; color: white; font-weight: bold; border-radius: 5px; padding: 8px; } QPushButton:hover { background-color: #5c9694; }")
+        self.change_quantity_button = QPushButton("Изменить количество")
+        self.change_quantity_button.setStyleSheet("QPushButton { background-color: #70B2AF; color: white; font-weight: bold; border-radius: 5px; padding: 8px 15px; } QPushButton:hover { background-color: #5c9694; }")
         self.change_quantity_button.clicked.connect(self.change_quantity)
-        bottom_layout.addWidget(self.change_quantity_button)
+        row1_layout.addWidget(self.change_quantity_button)
+        
+        row1_layout.addStretch() # Отталкиваем влево
+        layout.addLayout(row1_layout)
 
-        self.remove_btn = QPushButton("Удалить")
-        self.remove_btn.setStyleSheet("QPushButton { background-color: #70B2AF; color: white; font-weight: bold; border-radius: 5px; padding: 8px; } QPushButton:hover { background-color: #5c9694; }")
+        # 2. Удаление
+        row2_layout = QHBoxLayout()
+        self.remove_btn = QPushButton("Удалить выбранное")
+        self.remove_btn.setStyleSheet("QPushButton { background-color: #ff4d4d; color: white; font-weight: bold; border-radius: 5px; padding: 10px; } QPushButton:hover { background-color: #cc0000; }")
         self.remove_btn.clicked.connect(self.remove_from_cart)
-        bottom_layout.addWidget(self.remove_btn)
+        row2_layout.addWidget(self.remove_btn)
+        layout.addLayout(row2_layout)
 
-        bottom_layout.addStretch()
+        # 3. Статус
+        row3_layout = QHBoxLayout()
+        status_label = QLabel("Статус заказа:")
+        status_label.setStyleSheet("font-weight: bold; color: #333333;")
+        row3_layout.addWidget(status_label)
+        
+        self.status_combo = QComboBox()
+        self.status_combo.addItems(["Новый", "В обработке", "Выполнен"])
+        self.status_combo.setStyleSheet("QComboBox { border: 1px solid #CCCCCC; border-radius: 5px; padding: 5px; background-color: #FFFFFF; color: #000000; font-size: 14px; }")
+        row3_layout.addWidget(self.status_combo, 1) # Растягиваем на всю ширину
+        layout.addLayout(row3_layout)
+
+        # 4. Кнопка подтверждения и Итого
+        row4_layout = QHBoxLayout()
         self.total_label = QLabel("Итого: 0 ₽")
-        self.total_label.setStyleSheet("font-size: 18px; font-weight: bold; color: #0B2C6F; margin-right: 15px;")
-        bottom_layout.addWidget(self.total_label)
-
+        self.total_label.setStyleSheet("font-size: 20px; font-weight: bold; color: #0B2C6F;")
+        row4_layout.addWidget(self.total_label)
+        
+        row4_layout.addStretch()
+        
         self.confirm_btn = QPushButton("Подтвердить заказ")
-        self.confirm_btn.setStyleSheet("QPushButton { background-color: #70B2AF; color: white; font-weight: bold; border-radius: 5px; padding: 8px 15px; } QPushButton:hover { background-color: #5c9694; }")
+        self.confirm_btn.setStyleSheet("QPushButton { background-color: #28a745; color: white; font-weight: bold; border-radius: 5px; padding: 10px 20px; font-size: 15px; } QPushButton:hover { background-color: #218838; }")
         self.confirm_btn.clicked.connect(self.confirm_order)
-        bottom_layout.addWidget(self.confirm_btn)
-        layout.addLayout(bottom_layout)
+        row4_layout.addWidget(self.confirm_btn)
+        layout.addLayout(row4_layout)
 
         self.cart_table.setColumnHidden(4, True)
         self.cart_table.setColumnHidden(5, True)
@@ -299,9 +355,7 @@ class MainWindow(QMainWindow):
 
         current_user_id = self.user_id
         conn = self.db.get_connection()
-        if not conn:
-            QMessageBox.critical(self, "Ошибка", "Нет подключения к БД")
-            return
+        if not conn: return
 
         try:
             with conn.cursor() as cursor:
@@ -316,7 +370,7 @@ class MainWindow(QMainWindow):
 
                 cursor.execute(
                     "INSERT INTO orders (order_date, user_id, status) VALUES (%s, %s, %s) RETURNING order_id",
-                    (date.today(), current_user_id, "Новый")
+                    (date.today(), current_user_id, self.status_combo.currentText())
                 )
                 order_id = cursor.fetchone()[0]
 
@@ -365,69 +419,72 @@ class MainWindow(QMainWindow):
         finally:
             self.db.release_connection(conn)
 
-    # ПАРА 34: ВЛОЖЕННЫЙ QStackedWidget ДЛЯ РОЛЕЙ 
     def _create_orders_page(self):
         page = QWidget()
         layout = QVBoxLayout(page)
-        title = QLabel("Заказы")
-        title.setStyleSheet("font-size: 20px; font-weight: bold; color: #0B2C6F; margin-bottom: 10px;")
-        layout.addWidget(title)
+        
+        self.panel_title = QLabel("Панель управления заказами")
+        self.panel_title.setStyleSheet("font-size: 24px; font-weight: bold; color: #333333; margin-bottom: 15px;")
+        self.panel_title.setAlignment(Qt.AlignCenter)
+        layout.addWidget(self.panel_title)
 
-        self.role_stack = QStackedWidget()
+        # Кнопки управления заказами (сверху)
+        top_buttons_layout = QHBoxLayout()
+        top_buttons_layout.setContentsMargins(0, 0, 0, 10)
+        
+        self.add_order_button = QPushButton("Добавить заказ")
+        self.add_order_button.setStyleSheet("QPushButton { background-color: #70B2AF; color: white; font-weight: bold; border-radius: 5px; padding: 8px 15px; } QPushButton:hover { background-color: #5c9694; }")
+        self.add_order_button.clicked.connect(lambda: QMessageBox.information(self, "Инфо", "Функция в разработке"))
+        top_buttons_layout.addWidget(self.add_order_button)
 
-        # Страница Менеджера
-        self.manager_page = QWidget()
-        manager_layout = QVBoxLayout(self.manager_page)
+        self.edit_order_button = QPushButton("Редактировать заказ")
+        self.edit_order_button.setStyleSheet("QPushButton { background-color: #70B2AF; color: white; font-weight: bold; border-radius: 5px; padding: 8px 15px; } QPushButton:hover { background-color: #5c9694; }")
+        self.edit_order_button.clicked.connect(lambda: QMessageBox.information(self, "Инфо", "Функция в разработке"))
+        top_buttons_layout.addWidget(self.edit_order_button)
+
+        self.delete_order_button = QPushButton("Удалить заказ")
+        self.delete_order_button.setStyleSheet("QPushButton { background-color: #ff4d4d; color: white; font-weight: bold; border-radius: 5px; padding: 8px 15px; } QPushButton:hover { background-color: #cc0000; }")
+        self.delete_order_button.clicked.connect(lambda: QMessageBox.information(self, "Инфо", "Функция в разработке"))
+        top_buttons_layout.addWidget(self.delete_order_button)
+        
+        top_buttons_layout.addStretch()
+        layout.addLayout(top_buttons_layout)
+
+        # Таблица
+        frame = QFrame()
+        frame.setStyleSheet("QFrame { background-color: #FFFFFF; border: 1px solid #E0E0E0; border-radius: 8px; padding: 15px; }")
+        frame_layout = QVBoxLayout(frame)
+
         self.orders_table = QTableWidget()
         self.orders_table.setColumnCount(4)
-        self.orders_table.setHorizontalHeaderLabels(["order_id", "order_date", "user_id", "status"])
-        self.orders_table.horizontalHeader().setSectionResizeMode(QHeaderView.Stretch)
-        manager_layout.addWidget(self.orders_table)
+        self.orders_table.setHorizontalHeaderLabels(["ID заказа", "Дата заказа", "ID пользователя", "Статус"])
+        
+        header = self.orders_table.horizontalHeader()
+        header.setSectionResizeMode(QHeaderView.Stretch)
+        header.setDefaultAlignment(Qt.AlignCenter)
+        
+        self.orders_table.setStyleSheet("""
+            QTableWidget { 
+                border: 1px solid #CCCCCC; 
+                background-color: #FFFFFF; 
+                gridline-color: #E0E0E0;
+                border-radius: 5px;
+            }
+            QTableWidget::item { 
+                padding: 10px; 
+                color: #000000; 
+            }
+        """)
+        self.orders_table.verticalHeader().setDefaultSectionSize(45)
+        self.orders_table.setEditTriggers(QTableWidget.NoEditTriggers)
+        self.orders_table.setSelectionBehavior(QTableWidget.SelectRows)
+        self.orders_table.verticalHeader().setVisible(False) 
+        
+        frame_layout.addWidget(self.orders_table)
+        layout.addWidget(frame)
 
-        # Страница Администратора
-        self.admin_page = QWidget()
-        admin_layout = QVBoxLayout(self.admin_page)
-        self.admin_orders_table = QTableWidget()
-        self.admin_orders_table.setColumnCount(4)
-        self.admin_orders_table.setHorizontalHeaderLabels(["order_id", "order_date", "user_id", "status"])
-        self.admin_orders_table.horizontalHeader().setSectionResizeMode(QHeaderView.Stretch)
-        admin_layout.addWidget(self.admin_orders_table)
-
-        self.delete_order_btn = QPushButton("Удалить выбранный заказ")
-        self.delete_order_btn.setStyleSheet("QPushButton { background-color: #ff4d4d; color: white; font-weight: bold; border-radius: 5px; padding: 8px; } QPushButton:hover { background-color: #cc0000; }")
-        self.delete_order_btn.clicked.connect(self.delete_order)
-        admin_layout.addWidget(self.delete_order_btn)
-
-        self.role_stack.addWidget(self.manager_page)
-        self.role_stack.addWidget(self.admin_page)
-
-        layout.addWidget(self.role_stack)
         layout.addStretch()
         return page
-
-    def delete_order(self):
-        row = self.admin_orders_table.currentRow()
-        if row < 0:
-            QMessageBox.warning(self, "Ошибка", "Выберите заказ для удаления")
-            return
-        order_id = int(self.admin_orders_table.item(row, 0).text())
-        reply = QMessageBox.question(self, "Удаление", f"Вы уверены, что хотите удалить заказ №{order_id}?", QMessageBox.Yes | QMessageBox.No, QMessageBox.No)
-        if reply != QMessageBox.Yes: return
-
-        conn = self.db.get_connection()
-        if not conn: return
-        try:
-            with conn.cursor() as cursor:
-                cursor.execute("DELETE FROM order_items WHERE order_id = %s", (order_id,))
-                cursor.execute("DELETE FROM orders WHERE order_id = %s", (order_id,))
-            conn.commit()
-            QMessageBox.information(self, "Успех", "Заказ успешно удалён!")
-            self.load_orders()
-        except Exception as e:
-            conn.rollback()
-            QMessageBox.critical(self, "Ошибка", f"Не удалось удалить заказ:\n{e}")
-        finally:
-            self.db.release_connection(conn)
 
     def load_orders(self):
         conn = self.db.get_connection()
@@ -438,8 +495,6 @@ class MainWindow(QMainWindow):
                 rows = cursor.fetchall()
                 
                 self.orders_table.setRowCount(len(rows))
-                self.admin_orders_table.setRowCount(len(rows))
-                
                 for row_idx, row_data in enumerate(rows):
                     o_id, o_date, u_id, status = row_data
                     u_id_str = str(u_id) if u_id is not None else "Гость"
@@ -449,38 +504,36 @@ class MainWindow(QMainWindow):
                     self.orders_table.setItem(row_idx, 1, QTableWidgetItem(str(o_date)))
                     self.orders_table.setItem(row_idx, 2, QTableWidgetItem(u_id_str))
                     self.orders_table.setItem(row_idx, 3, QTableWidgetItem(status_str))
-
-                    self.admin_orders_table.setItem(row_idx, 0, QTableWidgetItem(str(o_id)))
-                    self.admin_orders_table.setItem(row_idx, 1, QTableWidgetItem(str(o_date)))
-                    self.admin_orders_table.setItem(row_idx, 2, QTableWidgetItem(u_id_str))
-                    self.admin_orders_table.setItem(row_idx, 3, QTableWidgetItem(status_str))
         except Exception as e:
             QMessageBox.warning(self, "Ошибка SQL", f"Не удалось загрузить заказы:\n{e}")
         finally:
             self.db.release_connection(conn)
 
     def load_products(self):
-        while self.list_layout.count():
-            item = self.list_layout.takeAt(0)
+        while self.grid_layout.count():
+            item = self.grid_layout.takeAt(0)
             if item.widget(): item.widget().deleteLater()
+            
         search_text = self.search_input.text().strip()
         category_text = self.filter_combo.currentText()
         sort_order = "ASC" if "возрастанию" in self.sort_combo.currentText() else "DESC"
         try:
             products = self.db.get_products(search_text, category_text, sort_order)
             if products:
+                row = 0
                 for index, product in enumerate(products):
-                    self.list_layout.addWidget(create_card(product, index, self))
+                    card = create_card(product, index, self)
+                    self.grid_layout.addWidget(card, row, 0)
+                    row += 1
             else:
                 error_label = QLabel("Товары не найдены")
                 error_label.setAlignment(Qt.AlignCenter)
-                self.list_layout.addWidget(error_label)
+                self.grid_layout.addWidget(error_label, 0, 0)
         except Exception as e:
             error_label = QLabel(f"ОШИБКА SQL:\n{str(e)}")
             error_label.setAlignment(Qt.AlignCenter)
             error_label.setStyleSheet("color: red; font-weight: bold; font-size: 14px;")
-            self.list_layout.addWidget(error_label)
-        self.list_layout.addStretch()
+            self.grid_layout.addWidget(error_label, 0, 0)
 
     def buy_product(self):
         self.confirm_order()
@@ -489,24 +542,34 @@ class MainWindow(QMainWindow):
         dialog = AdminPanelDialog(self.db, self)
         dialog.exec()
 
-    # ПАРА 34: РАЗГРАНИЧЕНИЕ ДОСТУПА 
     def setup_role_interface(self):
         self.order_button.hide()
         self.manager_button.hide()
         self.admin_button.hide()
+        self.add_order_button.hide()
+        self.edit_order_button.hide()
+        self.delete_order_button.hide()
 
         if self.role_id == 1: # Администратор
-            self.admin_button.show()
             self.manager_button.show()
-            self.role_stack.setCurrentIndex(1)
+            self.admin_button.show()
+            self.add_order_button.show()
+            self.edit_order_button.show()
+            self.delete_order_button.show()
         elif self.role_id == 2: # Менеджер
             self.manager_button.show()
-            self.role_stack.setCurrentIndex(0)
+            self.add_order_button.show()
         elif self.role_id == 3: # Клиент
             self.order_button.show()
-            self.role_stack.setCurrentIndex(0)
         else: # Гость
-            self.role_stack.setCurrentIndex(0)
+            pass
+
+        print("-" * 40)
+        print(f"Текущая роль: {self.role_title}")
+        print("Кнопка 'Заказы' видна:", self.manager_button.isVisible())
+        print("Кнопка 'Добавить' видна:", self.add_order_button.isVisible())
+        print("Кнопка 'Редактировать' видна:", self.edit_order_button.isVisible())
+        print("-" * 40)
 
     def logout(self):
         reply = QMessageBox.question(self, "Выход", "Вы уверены, что хотите выйти?", QMessageBox.Yes | QMessageBox.No, QMessageBox.No)

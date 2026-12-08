@@ -12,7 +12,7 @@ from PySide6.QtWidgets import (
     QApplication, QMainWindow, QWidget, QVBoxLayout, QHBoxLayout, QLabel,
     QScrollArea, QPushButton, QMessageBox, QLineEdit, QComboBox,
     QTableWidget, QTableWidgetItem, QHeaderView, QStackedWidget,
-    QGridLayout, QFrame 
+    QGridLayout, QFrame, QAbstractItemView
 )
 from PySide6.QtGui import QIcon, QPixmap
 from PySide6.QtCore import Qt
@@ -215,7 +215,6 @@ class MainWindow(QMainWindow):
         title.setStyleSheet("font-size: 24px; font-weight: bold; color: #333333; margin-bottom: 10px;")
         layout.addWidget(title)
 
-        # Таблица
         self.cart_table = QTableWidget()
         self.cart_table.setColumnCount(6)
         self.cart_table.setHorizontalHeaderLabels(["Наименование", "Количество", "Цена", "Сумма", "ID", "SizeID"])
@@ -233,10 +232,8 @@ class MainWindow(QMainWindow):
         self.cart_table.setSelectionBehavior(QTableWidget.SelectRows)
         layout.addWidget(self.cart_table)
 
-       
-        layout.addSpacing(15) # Отступ после таблицы
+        layout.addSpacing(15)
 
-        # 1. Изменение количества
         row1_layout = QHBoxLayout()
         change_label = QLabel("Новое количество:")
         change_label.setStyleSheet("font-weight: bold; color: #333333;")
@@ -260,10 +257,9 @@ class MainWindow(QMainWindow):
         self.change_quantity_button.clicked.connect(self.change_quantity)
         row1_layout.addWidget(self.change_quantity_button)
         
-        row1_layout.addStretch() # Отталкиваем влево
+        row1_layout.addStretch()
         layout.addLayout(row1_layout)
 
-        # 2. Удаление
         row2_layout = QHBoxLayout()
         self.remove_btn = QPushButton("Удалить выбранное")
         self.remove_btn.setStyleSheet("QPushButton { background-color: #ff4d4d; color: white; font-weight: bold; border-radius: 5px; padding: 10px; } QPushButton:hover { background-color: #cc0000; }")
@@ -271,7 +267,6 @@ class MainWindow(QMainWindow):
         row2_layout.addWidget(self.remove_btn)
         layout.addLayout(row2_layout)
 
-        # 3. Статус
         row3_layout = QHBoxLayout()
         status_label = QLabel("Статус заказа:")
         status_label.setStyleSheet("font-weight: bold; color: #333333;")
@@ -280,10 +275,9 @@ class MainWindow(QMainWindow):
         self.status_combo = QComboBox()
         self.status_combo.addItems(["Новый", "В обработке", "Выполнен"])
         self.status_combo.setStyleSheet("QComboBox { border: 1px solid #CCCCCC; border-radius: 5px; padding: 5px; background-color: #FFFFFF; color: #000000; font-size: 14px; }")
-        row3_layout.addWidget(self.status_combo, 1) # Растягиваем на всю ширину
+        row3_layout.addWidget(self.status_combo, 1)
         layout.addLayout(row3_layout)
 
-        # 4. Кнопка подтверждения и Итого
         row4_layout = QHBoxLayout()
         self.total_label = QLabel("Итого: 0 ₽")
         self.total_label.setStyleSheet("font-size: 20px; font-weight: bold; color: #0B2C6F;")
@@ -428,7 +422,6 @@ class MainWindow(QMainWindow):
         self.panel_title.setAlignment(Qt.AlignCenter)
         layout.addWidget(self.panel_title)
 
-        # Кнопки управления заказами (сверху)
         top_buttons_layout = QHBoxLayout()
         top_buttons_layout.setContentsMargins(0, 0, 0, 10)
         
@@ -450,60 +443,86 @@ class MainWindow(QMainWindow):
         top_buttons_layout.addStretch()
         layout.addLayout(top_buttons_layout)
 
-        # Таблица
         frame = QFrame()
         frame.setStyleSheet("QFrame { background-color: #FFFFFF; border: 1px solid #E0E0E0; border-radius: 8px; padding: 15px; }")
         frame_layout = QVBoxLayout(frame)
 
+        # Ручные заголовки
+        header_layout = QHBoxLayout()
+        header_layout.setContentsMargins(10, 0, 10, 5)
+        
+        for text in ["Дата", "ФИО клиента", "Сумма", "Статус"]:
+            lbl = QLabel(text)
+            lbl.setStyleSheet("font-weight: bold; color: #555; font-size: 14px;")
+            lbl.setFixedWidth(220)
+            header_layout.addWidget(lbl)
+            
+        header_layout.addStretch()
+        frame_layout.addLayout(header_layout)
+
         self.orders_table = QTableWidget()
         self.orders_table.setColumnCount(4)
-        self.orders_table.setHorizontalHeaderLabels(["ID заказа", "Дата заказа", "ID пользователя", "Статус"])
+        self.orders_table.setHorizontalHeaderLabels(["Дата", "ФИО клиента", "Сумма", "Статус"])
         
         header = self.orders_table.horizontalHeader()
         header.setSectionResizeMode(QHeaderView.Stretch)
-        header.setDefaultAlignment(Qt.AlignCenter)
+        header.setVisible(False) 
+        
+        self.orders_table.setSelectionBehavior(QAbstractItemView.SelectRows)
+        self.orders_table.setEditTriggers(QTableWidget.NoEditTriggers)
+        self.orders_table.verticalHeader().setVisible(False) 
+        self.orders_table.verticalHeader().setDefaultSectionSize(45)
         
         self.orders_table.setStyleSheet("""
-            QTableWidget { 
-                border: 1px solid #CCCCCC; 
-                background-color: #FFFFFF; 
-                gridline-color: #E0E0E0;
-                border-radius: 5px;
-            }
-            QTableWidget::item { 
-                padding: 10px; 
-                color: #000000; 
-            }
+            QTableWidget { border: none; background-color: #FFFFFF; }
+            QTableWidget::item { padding: 8px; color: #000000; border-bottom: 1px solid #E0E0E0; }
         """)
-        self.orders_table.verticalHeader().setDefaultSectionSize(45)
-        self.orders_table.setEditTriggers(QTableWidget.NoEditTriggers)
-        self.orders_table.setSelectionBehavior(QTableWidget.SelectRows)
-        self.orders_table.verticalHeader().setVisible(False) 
+        
+        self.orders_table.cellClicked.connect(self.on_order_click)
         
         frame_layout.addWidget(self.orders_table)
         layout.addWidget(frame)
-
         layout.addStretch()
         return page
+
+    
+    def on_order_click(self, row, column):
+        QMessageBox.information(
+            self, 
+            "Состав заказа", 
+            f"Открытие состава для заказа №{row + 1} (будет реализовано в РТ 37)"
+        )
 
     def load_orders(self):
         conn = self.db.get_connection()
         if not conn: return
         try:
             with conn.cursor() as cursor:
-                cursor.execute("SELECT order_id, order_date, user_id, status FROM orders ORDER BY order_id DESC")
+                cursor.execute("""
+                    SELECT o.order_id, o.order_date,
+                           CONCAT_WS(' ', u.last_name, u.first_name, u.middle_name) AS full_name,
+                           COALESCE(SUM(oi.quantity * oi.price), 0) AS total,
+                           o.status
+                    FROM orders o
+                    LEFT JOIN users u ON o.user_id = u.user_id
+                    LEFT JOIN order_items oi ON o.order_id = oi.order_id
+                    GROUP BY o.order_id, u.last_name, u.first_name, u.middle_name, o.status
+                    ORDER BY o.order_date DESC
+                """)
                 rows = cursor.fetchall()
                 
                 self.orders_table.setRowCount(len(rows))
                 for row_idx, row_data in enumerate(rows):
-                    o_id, o_date, u_id, status = row_data
-                    u_id_str = str(u_id) if u_id is not None else "Гость"
-                    status_str = str(status) if status is not None else "Новый"
+                    o_id, o_date, full_name, total, status = row_data
+                    
+                    full_name_str = full_name if full_name else "Гость"
+                    status_str = status if status else "Новый"
 
-                    self.orders_table.setItem(row_idx, 0, QTableWidgetItem(str(o_id)))
-                    self.orders_table.setItem(row_idx, 1, QTableWidgetItem(str(o_date)))
-                    self.orders_table.setItem(row_idx, 2, QTableWidgetItem(u_id_str))
-                    self.orders_table.setItem(row_idx, 3, QTableWidgetItem(status_str))
+                    self.orders_table.setItem(row_idx, 0, QTableWidgetItem(str(o_date)))
+                    self.orders_table.setItem(row_idx, 1, QTableWidgetItem(str(full_name_str)))
+                    self.orders_table.setItem(row_idx, 2, QTableWidgetItem(f"{total:.2f} ₽"))
+                    self.orders_table.setItem(row_idx, 3, QTableWidgetItem(str(status_str)))
+                    
         except Exception as e:
             QMessageBox.warning(self, "Ошибка SQL", f"Не удалось загрузить заказы:\n{e}")
         finally:

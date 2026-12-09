@@ -1,6 +1,7 @@
 import sys
 import os
 from datetime import date
+import psycopg  # <--- ДОБАВЛЕНО ДЛЯ ПАРА 45
 
 sys.path.append(os.path.dirname(os.path.abspath(__file__)))
 sys.path.append(os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "src", "db"))
@@ -307,7 +308,6 @@ class AddOrderDialog(QDialog):
             self.db.release_connection(conn)
 
 
-
 # ПАРА 41-42: РЕДАКТИРОВАНИЕ ЗАКАЗА (ИЗМЕНЕНИЕ ДАТЫ, УДАЛЕНИЕ ПОЗИЦИЙ)
 
 class EditOrderDialog(QDialog):
@@ -318,47 +318,23 @@ class EditOrderDialog(QDialog):
         self.setWindowTitle(f"Редактировать заказ №{order_id}")
         self.resize(700, 800) 
         
-        # СТИЛИ (КАК НА 2-М СКРИНШОТЕ)
         self.setStyleSheet("""
             QDialog { background-color: #F8F9FA; }
             QLabel { color: #333333; font-weight: bold; font-size: 14px; }
             QComboBox, QLineEdit, QDateEdit { 
-                border: 1px solid #CCCCCC; 
-                border-radius: 5px; 
-                padding: 6px; 
-                background-color: #FFFFFF; 
-                color: #000000; 
-                font-size: 14px; 
+                border: 1px solid #CCCCCC; border-radius: 5px; padding: 6px; 
+                background-color: #FFFFFF; color: #000000; font-size: 14px; 
             }
-            QPushButton { 
-                border-radius: 5px; 
-                padding: 10px; 
-                font-weight: bold; 
-                font-size: 14px; 
-            }
+            QPushButton { border-radius: 5px; padding: 10px; font-weight: bold; font-size: 14px; }
             QPushButton#btnSuccess { background-color: #28a745; color: white; }
             QPushButton#btnSuccess:hover { background-color: #218838; }
             QPushButton#btnDanger { background-color: #ff4d4d; color: white; }
             QPushButton#btnDanger:hover { background-color: #cc0000; }
             QPushButton#btnCancel { background-color: #E0E0E0; color: #333333; }
             QPushButton#btnCancel:hover { background-color: #CCCCCC; }
-            QTableWidget { 
-                border: 1px solid #E0E0E0; 
-                background-color: #FFFFFF; 
-                border-radius: 5px; 
-            }
-            QTableWidget::item { 
-                padding: 5px; 
-                color: #000000; 
-                border-bottom: 1px solid #E0E0E0; 
-            }
-            QHeaderView::section { 
-                background-color: #F8F9FA; 
-                padding: 6px; 
-                border: none; 
-                font-weight: bold; 
-                color: #555; 
-            }
+            QTableWidget { border: 1px solid #E0E0E0; background-color: #FFFFFF; border-radius: 5px; }
+            QTableWidget::item { padding: 5px; color: #000000; border-bottom: 1px solid #E0E0E0; }
+            QHeaderView::section { background-color: #F8F9FA; padding: 6px; border: none; font-weight: bold; color: #555; }
         """)
         self.setup_ui()
         self.load_order_data()
@@ -367,14 +343,12 @@ class EditOrderDialog(QDialog):
         layout = QVBoxLayout(self)
         layout.setSpacing(15)
 
-        # Дата
         layout.addWidget(QLabel("Дата заказа:"))
         self.date_edit = QDateEdit()
         self.date_edit.setCalendarPopup(True)
         self.date_edit.setDisplayFormat("yyyy-MM-dd")
         layout.addWidget(self.date_edit)
 
-        # Клиент
         layout.addWidget(QLabel("Клиент:"))
         self.client_combo = QComboBox()
         conn = self.db.get_connection()
@@ -390,7 +364,6 @@ class EditOrderDialog(QDialog):
                 self.db.release_connection(conn)
         layout.addWidget(self.client_combo)
 
-        # Статус
         layout.addWidget(QLabel("Статус:"))
         self.status_combo = QComboBox()
         self.status_combo.addItems(["Новый", "В обработке", "Завершён"])
@@ -398,7 +371,6 @@ class EditOrderDialog(QDialog):
 
         layout.addWidget(QLabel("Состав заказа:"))
 
-        # Таблица позиций заказа
         self.items_table = QTableWidget()
         self.items_table.setColumnCount(5)
         self.items_table.setHorizontalHeaderLabels(["Наименование", "Количество", "Цена", "Сумма", "ID позиции"])
@@ -407,18 +379,14 @@ class EditOrderDialog(QDialog):
         self.items_table.setEditTriggers(QTableWidget.NoEditTriggers)
         self.items_table.verticalHeader().setVisible(False)
         self.items_table.setMaximumHeight(200)
-        
         self.items_table.setColumnHidden(4, True)
-        
         layout.addWidget(self.items_table)
 
-        # Кнопка удаления позиции (красная)
         self.remove_item_btn = QPushButton("Удалить выбранную позицию")
         self.remove_item_btn.setObjectName("btnDanger")
         self.remove_item_btn.clicked.connect(self.remove_item)
         layout.addWidget(self.remove_item_btn)
 
-        # Итого (справа)
         self.total_label = QLabel("Итого по заказу: 0 ₽")
         self.total_label.setStyleSheet("font-size: 18px; font-weight: bold; color: #0B2C6F;")
         self.total_label.setAlignment(Qt.AlignRight)
@@ -426,7 +394,6 @@ class EditOrderDialog(QDialog):
 
         layout.addStretch()
 
-        # Кнопки сохранения (зеленая) и отмены (серая)
         self.save_btn = QPushButton("Сохранить изменения")
         self.save_btn.setObjectName("btnSuccess")
         self.save_btn.clicked.connect(self.save_order)
@@ -442,11 +409,7 @@ class EditOrderDialog(QDialog):
         if not conn: return
         try:
             with conn.cursor() as cursor:
-                cursor.execute("""
-                    SELECT order_date, user_id, status
-                    FROM orders
-                    WHERE order_id = %s
-                """, (self.order_id,))
+                cursor.execute("SELECT order_date, user_id, status FROM orders WHERE order_id = %s", (self.order_id,))
                 order = cursor.fetchone()
                 
                 if order is None:
@@ -498,7 +461,6 @@ class EditOrderDialog(QDialog):
                 self.items_table.setRowCount(len(items))
                 for row, item in enumerate(items):
                     item_id, name, qty, price, total = item
-                    
                     name_item = QTableWidgetItem(str(name))
                     name_item.setData(Qt.UserRole, item_id)
                     
@@ -517,11 +479,7 @@ class EditOrderDialog(QDialog):
         if not conn: return
         try:
             with conn.cursor() as cursor:
-                cursor.execute("""
-                    SELECT COALESCE(SUM(quantity * price), 0) AS total
-                    FROM order_items
-                    WHERE order_id = %s
-                """, (self.order_id,))
+                cursor.execute("SELECT COALESCE(SUM(quantity * price), 0) AS total FROM order_items WHERE order_id = %s", (self.order_id,))
                 total = cursor.fetchone()[0]
                 self.total_label.setText(f"Итого по заказу: {total:.2f} ₽")
         except Exception as e:
@@ -536,21 +494,12 @@ class EditOrderDialog(QDialog):
             return
 
         item = self.items_table.item(row, 0)
-        if not item:
-            return
-
+        if not item: return
         order_item_id = item.data(Qt.UserRole)
-        if not order_item_id:
-            QMessageBox.warning(self, "Ошибка", "Не удалось определить ID позиции.")
-            return
+        if not order_item_id: return
 
-        reply = QMessageBox.question(
-            self, "Подтверждение", 
-            "Вы уверены, что хотите удалить эту позицию из заказа?",
-            QMessageBox.Yes | QMessageBox.No, QMessageBox.No
-        )
-        if reply != QMessageBox.Yes:
-            return
+        reply = QMessageBox.question(self, "Подтверждение", "Вы уверены, что хотите удалить эту позицию из заказа?", QMessageBox.Yes | QMessageBox.No, QMessageBox.No)
+        if reply != QMessageBox.Yes: return
 
         conn = self.db.get_connection()
         if not conn: return
@@ -559,10 +508,8 @@ class EditOrderDialog(QDialog):
                 cursor.execute("DELETE FROM order_items WHERE order_item_id = %s", (order_item_id,))
             conn.commit()
             QMessageBox.information(self, "Успех", "Позиция успешно удалена!")
-            
             self.load_order_details()
             self.load_total()
-            
         except Exception as e:
             conn.rollback()
             QMessageBox.critical(self, "Ошибка", f"Ошибка при удалении позиции:\n{e}")
@@ -578,11 +525,7 @@ class EditOrderDialog(QDialog):
             order_date = self.date_edit.date().toString("yyyy-MM-dd")
 
             with conn.cursor() as cursor:
-                cursor.execute("""
-                    UPDATE orders
-                    SET order_date = %s, user_id = %s, status = %s
-                    WHERE order_id = %s
-                """, (order_date, user_id, status, self.order_id))
+                cursor.execute("UPDATE orders SET order_date = %s, user_id = %s, status = %s WHERE order_id = %s", (order_date, user_id, status, self.order_id))
                 
             conn.commit()
             QMessageBox.information(self, "Успех", "Заказ успешно обновлён!")
@@ -642,7 +585,6 @@ class MainWindow(QMainWindow):
         main_layout = QVBoxLayout(central)
         main_layout.setContentsMargins(15, 15, 15, 15)
 
-        # ШАПКА
         header_widget = QWidget()
         header_layout = QHBoxLayout(header_widget)
         header_layout.setContentsMargins(0, 0, 0, 0)
@@ -682,7 +624,6 @@ class MainWindow(QMainWindow):
         header_layout.addWidget(self.logout_button)
         main_layout.addWidget(header_widget)
 
-        # ВЕРХНИЕ КНОПКИ
         buttons_layout = QHBoxLayout()
         buttons_layout.setContentsMargins(0, 10, 0, 10)
         
@@ -701,7 +642,6 @@ class MainWindow(QMainWindow):
         buttons_layout.addStretch()
         main_layout.addLayout(buttons_layout)
 
-        # СТЕК
         self.stacked_widget = QStackedWidget()
         self.catalog_page = self._create_catalog_page()
         self.cart_page = self._create_cart_page()
@@ -712,7 +652,6 @@ class MainWindow(QMainWindow):
         self.stacked_widget.setCurrentIndex(0)
         main_layout.addWidget(self.stacked_widget)
 
-        # НИЖНИЕ КНОПКИ
         bottom_nav_layout = QHBoxLayout()
         bottom_nav_layout.setContentsMargins(0, 10, 0, 0)
         self.back_button = QPushButton("Назад")
@@ -989,7 +928,6 @@ class MainWindow(QMainWindow):
         finally:
             self.db.release_connection(conn)
 
-    # ПАРА 40: СТИЛЬНАЯ ТАБЛИЦА ЗАКАЗОВ (С КОЛОНКОЙ СТАТУС) 
     def _create_orders_page(self):
         page = QWidget()
         layout = QVBoxLayout(page)
@@ -1021,7 +959,6 @@ class MainWindow(QMainWindow):
         top_buttons_layout.addStretch()
         layout.addLayout(top_buttons_layout)
 
-        # Таблица заказов (растянута на всё пространство)
         self.orders_table = QTableWidget()
         self.orders_table.setColumnCount(4)
         self.orders_table.setHorizontalHeaderLabels(["Дата", "ФИО клиента", "Сумма", "Статус"])
@@ -1044,17 +981,11 @@ class MainWindow(QMainWindow):
         
         layout.addWidget(self.orders_table)
 
-        # Кнопка "Редактировать заказ" снизу
         self.bottom_edit_button = QPushButton("Редактировать заказ")
         self.bottom_edit_button.setStyleSheet("""
             QPushButton { 
-                background-color: #70B2AF; 
-                color: white; 
-                font-weight: bold; 
-                border-radius: 5px; 
-                padding: 12px; 
-                font-size: 15px;
-                margin-top: 10px;
+                background-color: #70B2AF; color: white; font-weight: bold; 
+                border-radius: 5px; padding: 12px; font-size: 15px; margin-top: 10px;
             } 
             QPushButton:hover { background-color: #5c9694; }
         """)
@@ -1077,9 +1008,9 @@ class MainWindow(QMainWindow):
         if dialog.exec() == QDialog.Accepted:
             self.load_orders()
 
-   
-    # ПАРА 43: УДАЛЕНИЕ ЗАКАЗА (С ПОДТВЕРЖДЕНИЕМ)
-   
+    
+    # ПАРА 45: ОБРАБОТКА ОШИБОК (ForeignKeyViolation)
+    
     def delete_order(self):
         # 1. Проверка на None
         if not self.selected_order_id:
@@ -1100,9 +1031,9 @@ class MainWindow(QMainWindow):
         if not conn: return
         try:
             with conn.cursor() as cursor:
-                # ВАЖНО: Сначала удаляем состав заказа (order_items)
-                cursor.execute("DELETE FROM order_items WHERE order_id = %s", (self.selected_order_id,))
-                # Затем удаляем сам заказ (orders)
+                # ВНИМАНИЕ! ДЛЯ ПОЛУЧЕНИЯ СКРИНШОТА ОШИБКИ ЭТА СТРОКА ЗАКОММЕНТИРОВАНА
+                # cursor.execute("DELETE FROM order_items WHERE order_id = %s", (self.selected_order_id,))
+                
                 cursor.execute("DELETE FROM orders WHERE order_id = %s", (self.selected_order_id,))
                 
             conn.commit()
@@ -1112,7 +1043,15 @@ class MainWindow(QMainWindow):
             self.selected_order_id = None
             self.load_orders()
             
+        except psycopg.errors.ForeignKeyViolation:
+            # ПАРА 45: Обработка конкретной ошибки внешнего ключа
+            conn.rollback()
+            QMessageBox.critical(
+                self, "Ошибка удаления", 
+                "Заказ нельзя удалить: в нём есть позиции."
+            )
         except Exception as e:
+            # Обработка остальных ошибок
             conn.rollback()
             QMessageBox.critical(self, "Ошибка", f"Ошибка при удалении заказа:\n{e}")
         finally:
